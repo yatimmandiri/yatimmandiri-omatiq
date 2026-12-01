@@ -123,6 +123,7 @@ export default function Dashboard() {
     const [selectedChaperoneId, setSelectedChaperoneId] = useState<string>('');
     const [assignProcessing, setAssignProcessing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [chaperoneStatusFilter, setChaperoneStatusFilter] = useState<'verified' | 'waiting' | 'declined' | 'all'>('verified');
 
     // National Umum Verification State
     const [nationalTab, setNationalTab] = useState<'all' | 'waiting' | 'verified' | 'unconfirmed'>('all');
@@ -144,18 +145,31 @@ export default function Dashboard() {
         ? Math.round((nationalWithChaperoneCount / totalNationalCount) * 100)
         : 0;
 
-    // Filter unaccompanied finalists by search query
+    // Filter unaccompanied finalists by national status (default: verified) & search query
     const filteredUnaccompanied = useMemo(() => {
-        if (!searchQuery.trim()) return unaccompaniedNationalList;
+        const byStatus = (unaccompaniedNationalList || []).filter((p: any) => {
+            if (chaperoneStatusFilter === 'verified') {
+                return p.national_status === 'verified';
+            }
+            if (chaperoneStatusFilter === 'waiting') {
+                return p.national_status === 'waiting_confirmation' || p.national_status === 'unconfirmed';
+            }
+            if (chaperoneStatusFilter === 'declined') {
+                return p.national_status === 'declined';
+            }
+            return true;
+        });
+
+        if (!searchQuery.trim()) return byStatus;
         const q = searchQuery.toLowerCase();
-        return unaccompaniedNationalList.filter((p: any) =>
+        return byStatus.filter((p: any) =>
             p.name?.toLowerCase().includes(q) ||
             p.registration_number?.toLowerCase().includes(q) ||
             p.branch?.toLowerCase().includes(q) ||
             p.school_name?.toLowerCase().includes(q) ||
             p.olimpiade_name?.toLowerCase().includes(q)
         );
-    }, [unaccompaniedNationalList, searchQuery]);
+    }, [unaccompaniedNationalList, chaperoneStatusFilter, searchQuery]);
 
     const handleOpenAssignModal = (p: any) => {
         setTargetParticipant(p);
@@ -592,17 +606,31 @@ export default function Dashboard() {
                         {/* List & Quick Execution Table */}
                         <div className="p-4 sm:p-6 space-y-4">
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                <div className="relative w-full sm:w-72">
-                                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="Cari nama, BIB, cabang, sekolah..."
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="pl-9 h-9 text-xs rounded-xl"
-                                    />
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
+                                    <div className="relative w-full sm:w-72">
+                                        <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                                        <Input
+                                            placeholder="Cari nama, BIB, cabang, sekolah..."
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            className="pl-9 h-9 text-xs rounded-xl"
+                                        />
+                                    </div>
+                                    <select
+                                        value={chaperoneStatusFilter}
+                                        onChange={(e) => setChaperoneStatusFilter(e.target.value as any)}
+                                        aria-label="Filter Status Finalis Nasional"
+                                        className="h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-[#17524A]/30"
+                                    >
+                                        <option value="verified">Finalis Terverifikasi</option>
+                                        <option value="waiting">Menunggu / Belum Konfirmasi</option>
+                                        <option value="declined">Mengundurkan Diri</option>
+                                        <option value="all">Semua Status Final</option>
+                                    </select>
                                 </div>
                                 <div className="text-xs font-medium text-muted-foreground">
-                                    Menampilkan {filteredUnaccompanied.length} dari {nationalWithoutChaperoneCount} peserta belum didampingi
+                                    Menampilkan {filteredUnaccompanied.length} peserta
+                                    {chaperoneStatusFilter === 'verified' ? ` dari ${nationalWithoutChaperoneCount} finalis terverifikasi belum didampingi` : ''}
                                 </div>
                             </div>
 
@@ -610,7 +638,11 @@ export default function Dashboard() {
                                 <div className="rounded-xl border border-dashed p-8 text-center">
                                     <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
                                     <p className="mt-2 text-sm font-semibold text-foreground">
-                                        {searchQuery ? 'Tidak ada peserta yang cocok dengan kata kunci pencarian.' : 'Semua peserta finalis babak nasional telah memiliki pendamping!'}
+                                        {searchQuery
+                                            ? 'Tidak ada peserta yang cocok dengan kata kunci pencarian.'
+                                            : chaperoneStatusFilter !== 'verified'
+                                              ? 'Tidak ada peserta dengan filter status tersebut yang belum didampingi.'
+                                              : 'Semua peserta finalis terverifikasi telah memiliki pendamping!'}
                                     </p>
                                     <p className="mt-1 text-xs text-muted-foreground">
                                         Data pendampingan telah lengkap dan terpantau dengan baik.
@@ -657,9 +689,18 @@ export default function Dashboard() {
                                                         </Badge>
                                                     </td>
                                                     <td className="px-3.5 py-2.5 text-center">
-                                                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px] font-bold dark:bg-amber-950/40 dark:text-amber-300">
-                                                            Belum Ada Pendamping
-                                                        </Badge>
+                                                        <div className="flex flex-col items-center gap-1">
+                                                            <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px] font-bold dark:bg-amber-950/40 dark:text-amber-300">
+                                                                Belum Ada Pendamping
+                                                            </Badge>
+                                                            {p.national_status !== 'verified' && (
+                                                                <span className="text-[10px] font-medium text-muted-foreground">
+                                                                    {p.national_status === 'declined'
+                                                                        ? '(Mengundurkan Diri)'
+                                                                        : '(Belum Terverifikasi Final)'}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                     <td className="px-3.5 py-2.5 text-right">
                                                         <div className="flex items-center justify-end gap-1.5">
