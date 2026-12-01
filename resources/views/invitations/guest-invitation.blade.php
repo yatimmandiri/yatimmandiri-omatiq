@@ -357,7 +357,7 @@
             height: auto;
             opacity: 0.85;
             mix-blend-mode: multiply;
-            transform: rotate(-6deg);
+            transform: rotate(-5deg);
             pointer-events: none;
             z-index: 1;
         }
