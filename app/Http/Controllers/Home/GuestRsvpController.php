@@ -22,16 +22,16 @@ class GuestRsvpController extends Controller
 
     public function show(string $identifier): Response|RedirectResponse
     {
-        $guest = EventGuest::where('code', $identifier)
-            ->orWhere('rsvp_token', $identifier)
-            ->firstOrFail();
+        $guest = EventGuest::where('rsvp_token', $identifier)->firstOrFail();
 
+        $rsvpToken = $guest->ensureRsvpToken();
         $verifyUrl = route('home.registration.verify', ['registrationNumber' => $guest->code]);
         $qrCodeSvg = $this->barcodeService->generateQrCodeSvg($verifyUrl, size: 180, color: '#17524A');
         $categoryLower = strtolower((string) $guest->category);
         $isPress = in_array($categoryLower, ['press', 'media'], true);
         $isVip = in_array($categoryLower, ['vip', 'vvip', 'tokoh', 'sponsor'], true) || ! $isPress;
         $isParentPress = $isPress && $guest->parent_guest_id === null;
+        $isConfirmed = in_array($guest->status, ['confirmed', 'attended'], true);
 
         $pressQuota = null;
         if ($isParentPress) {
@@ -52,8 +52,9 @@ class GuestRsvpController extends Controller
                 'institution' => $guest->institution,
                 'position' => $guest->position,
                 'category' => strtoupper($guest->category),
-                'email' => $guest->email,
-                'phone' => $guest->phone,
+                // Lindungi PII (email & nomor HP) agar tidak bocor sebelum tamu mengonfirmasi
+                'email' => $isConfirmed ? $guest->email : null,
+                'phone' => $isConfirmed ? $guest->phone : null,
                 'table_number' => $guest->table_number ?: 'Area Kursi Kehormatan VIP',
                 'seat_count' => $guest->seat_count,
                 'status' => $guest->status,
@@ -63,7 +64,8 @@ class GuestRsvpController extends Controller
             'isPress' => $isPress,
             'isVip' => $isVip,
             'pressQuota' => $pressQuota,
-            'token' => $guest->code,
+            'supportContact' => $guest->support_contact,
+            'token' => $rsvpToken,
             'verifyUrl' => $verifyUrl,
             'qrCodeSvg' => $qrCodeSvg,
             'eventInfo' => $isPress
@@ -92,9 +94,7 @@ class GuestRsvpController extends Controller
 
     public function confirm(Request $request, string $identifier): RedirectResponse
     {
-        $guest = EventGuest::where('code', $identifier)
-            ->orWhere('rsvp_token', $identifier)
-            ->firstOrFail();
+        $guest = EventGuest::where('rsvp_token', $identifier)->firstOrFail();
 
         $categoryLower = strtolower((string) $guest->category);
         $isPress = in_array($categoryLower, ['press', 'media'], true);
@@ -176,7 +176,7 @@ class GuestRsvpController extends Controller
                 }
             }
 
-            return redirect()->route('home.guest.rsvp', ['identifier' => $childGuest->code])
+            return redirect()->route('home.guest.rsvp', ['identifier' => $childGuest->ensureRsvpToken()])
                 ->with('success', "Terima kasih atas konfirmasi kehadiran Anda. Tiket E-Pass ({$childGuest->code}) dan QR Code telah dikirimkan ke email {$childGuest->email}.");
         }
 

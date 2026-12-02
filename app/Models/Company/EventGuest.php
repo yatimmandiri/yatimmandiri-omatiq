@@ -59,6 +59,15 @@ class EventGuest extends Model
             ->useLogName('System');
     }
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $guest): void {
+            if (empty($guest->rsvp_token)) {
+                $guest->rsvp_token = Str::random(40);
+            }
+        });
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -81,7 +90,7 @@ class EventGuest extends Model
 
     public function getRsvpUrlAttribute(): ?string
     {
-        return route('home.guest.rsvp', ['identifier' => $this->code]);
+        return route('home.guest.rsvp', ['identifier' => $this->ensureRsvpToken()]);
     }
 
     public function ensureRsvpToken(): string
@@ -106,6 +115,25 @@ class EventGuest extends Model
         }
 
         return '/storage/'.ltrim($this->photo_path, '/');
+    }
+
+    /**
+     * Resolve the dedicated PIC WhatsApp contact based on guest category.
+     *
+     * @return array{phone: string, label: string, whatsapp_url: string}
+     */
+    public function getSupportContactAttribute(): array
+    {
+        $isPress = in_array(strtolower((string) $this->category), ['press', 'media'], true);
+
+        $phone = $isPress ? '628994291548' : '6285732197963';
+        $label = $isPress ? 'Panitia Humas & Media' : 'Panitia Layanan Tamu VIP';
+
+        return [
+            'phone' => $phone,
+            'label' => $label,
+            'whatsapp_url' => "https://wa.me/{$phone}",
+        ];
     }
 
     public static function generateCode(?int $eventYear = null): string

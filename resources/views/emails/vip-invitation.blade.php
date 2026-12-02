@@ -226,7 +226,9 @@
             <!-- Footer -->
             <div class="footer">
                 &copy; {{ date('Y') }} Panitia Pelaksana OMATIQ &bull; Laznas Yatim Mandiri<br>
-                Informasi & Konfirmasi: <a href="https://omatiq.com">www.omatiq.com</a> &bull; Hotline: 0811-1234-5678<br>
+                @php($contact = $guest->support_contact)
+                Informasi & Konfirmasi: <a href="https://omatiq.com">www.omatiq.com</a> &bull;
+                Pusat Layanan Tamu Undangan ({{ $contact['label'] }}): <a href="{{ $contact['whatsapp_url'] }}" style="color: #17524A; font-weight: 700; text-decoration: underline;">{{ $contact['phone'] }}</a><br>
                 Email ini dikirim otomatis kepada alamat terdaftar: {{ $guest->email }}.
             </div>
         </div>

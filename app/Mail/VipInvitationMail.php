@@ -26,7 +26,7 @@ class VipInvitationMail extends Mailable
 
     public function content(): Content
     {
-        $rsvpUrl = route('home.guest.rsvp', ['token' => $this->guest->ensureRsvpToken()]);
+        $rsvpUrl = route('home.guest.rsvp', ['identifier' => $this->guest->ensureRsvpToken()]);
 
         return new Content(
             view: 'emails.vip-invitation',

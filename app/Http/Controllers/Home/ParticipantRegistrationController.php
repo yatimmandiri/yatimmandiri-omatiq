@@ -294,10 +294,11 @@ class ParticipantRegistrationController extends Controller
         $user = $request->user();
         if (! $user) {
             $inputCode = trim((string) ($registrationNumber ?? $request->query('q') ?? $request->query('code') ?? $request->query('reg') ?? ''));
-            if ($inputCode !== '' && preg_match('/^(?:inv|vip)-?/i', $inputCode)) {
-                $guest = EventGuest::where('code', $inputCode)->orWhere('phone', $inputCode)->first();
+            // Hanya izinkan redirect ke RSVP memakai rsvp_token acak (mencegah enumerasi INV-00001)
+            if ($inputCode !== '' && strlen($inputCode) >= 32) {
+                $guest = EventGuest::where('rsvp_token', $inputCode)->first();
                 if ($guest) {
-                    return redirect()->route('home.guest.rsvp', ['identifier' => $guest->code]);
+                    return redirect()->route('home.guest.rsvp', ['identifier' => $guest->ensureRsvpToken()]);
                 }
             }
 
@@ -309,184 +310,37 @@ class ParticipantRegistrationController extends Controller
         }
 
         $activeDay = max(1, min(EventCheckInLog::TOTAL_DAYS, $request->integer('day') ?: 1));
-        $activeCheckpoint = $request->string('checkpoint')->toString() ?: 'penginapan';
-        $checkpointLabel = $request->string('checkpoint_label')->toString()
-            ?: (EventCheckInLog::CHECKPOINT_OPTIONS[$activeCheckpoint] ?? 'Penginapan / Asrama');
+        $activeCheckpoint = mb_substr(trim($request->string('checkpoint')->toString()) ?: 'penginapan', 0, 50);
+        $rawLabel = trim($request->string('checkpoint_label')->toString());
+        $checkpointLabel = mb_substr(
+            $rawLabel !== '' ? $rawLabel : (EventCheckInLog::CHECKPOINT_OPTIONS[$activeCheckpoint] ?? 'Penginapan / Asrama'),
+            0,
+            100
+        );
 
         $inputCode = $registrationNumber ?? $request->query('q') ?? $request->query('code') ?? $request->query('reg');
         $persona = null;
         $entity = null;
         $isValid = false;
-        $isFirstCheckIn = false;
-        $checkInMessage = null;
+        $checkInFlash = $request->session()->get('verify_checkin_flash');
+        $isFirstCheckIn = (bool) ($checkInFlash['is_new'] ?? false);
+        $checkInMessage = $checkInFlash['message'] ?? null;
 
         if (! empty($inputCode)) {
             $inputCode = trim((string) $inputCode);
-            $targetId = null;
+            $resolved = $this->resolveVerifyTarget($inputCode, $activeDay);
+            $persona = $resolved['persona'];
+            $targetId = $resolved['target_id'];
+            $isValid = $resolved['is_valid'];
+            $entity = $resolved['entity'];
 
-            // 1. Panitia Pelaksana (CREW-XXXXX / PAN-XXXXX)
-            if (preg_match('/^(?:crew|pan)-?/i', $inputCode)) {
-                $committee = EventCommittee::where('code', $inputCode)
-                    ->orWhere('phone', $inputCode)
-                    ->orWhere('nik', $inputCode)
-                    ->first();
-
-                if ($committee) {
-                    $persona = 'committee';
-                    $targetId = $committee->id;
-                    $isValid = $committee->status === 'active';
-                    $isCheckInToday = $committee->checked_in_at && $committee->checked_in_at->isToday();
-                    if ($isValid && ! $isCheckInToday) {
-                        $committee->updateQuietly(['checked_in_at' => now()]);
-                        $committee->refresh();
-                    }
-                    $entity = $this->formatCommitteePayload($committee, $activeDay);
-                }
-            }
-            // 2. Tamu Undangan (INV-XXXXX / VIP-XXXXX)
-            elseif (preg_match('/^(?:inv|vip)-?/i', $inputCode)) {
-                $guest = EventGuest::where('code', $inputCode)
-                    ->orWhere('phone', $inputCode)
-                    ->first();
-
-                if ($guest) {
-                    if (! auth()->check()) {
-                        return redirect()->route('home.guest.rsvp', ['identifier' => $guest->code]);
-                    }
-
-                    $persona = 'guest';
-                    $targetId = $guest->id;
-                    $isValid = $guest->status !== 'declined';
-                    $isCheckInToday = $guest->checked_in_at && $guest->checked_in_at->isToday();
-                    if ($isValid && ! $isCheckInToday) {
-                        $guest->updateQuietly(['checked_in_at' => now(), 'status' => 'attended']);
-                        $guest->refresh();
-                    }
-                    $entity = $this->formatGuestPayload($guest);
-                }
-            }
-            // 3. Pendamping Cabang (OFF-XXXXX / CHP-XXXXX)
-            elseif (preg_match('/^(?:off|chp)-?/i', $inputCode)) {
-                $id = $inputCode;
-                if (preg_match('/^off-?0*(\d+)/i', $inputCode, $matches)) {
-                    $id = (int) $matches[1];
-                }
-
-                $chaperone = NationalChaperone::with([
-                    'province:id,name',
-                    'regency:id,name',
-                    'verifier:id,name',
-                    'participants.student:id,full_name,school_name,school_level,grade,is_binaan,photo_path',
-                    'participants.olimpiade:id,name,category',
-                    'participants.national:id,participant_id,status,shirt_size',
-                ])
-                    ->where(function ($q) use ($id, $inputCode) {
-                        if (is_numeric($id)) {
-                            $q->where('id', (int) $id);
-                        }
-                        $q->orWhere('phone', $inputCode)
-                            ->orWhere('nik', $inputCode);
-                    })
-                    ->first();
-
-                if ($chaperone) {
-                    $persona = 'chaperone';
-                    $targetId = $chaperone->id;
-                    $isValid = $chaperone->status !== 'rejected';
-                    $entity = $this->formatChaperonePayload($chaperone);
-                    $entity['consumption'] = $this->buildConsumptionPayload('chaperone', $chaperone->id);
-                }
-            }
-            // 4. Peserta OMATIQ (OMQ-...)
-            else {
-                $participant = Participant::with([
-                    'olimpiade:id,name,category,event_year',
-                    'student:id,full_name,nik,nis,school_name,school_level,grade,photo_path,regency_id,parent_phone,mentor_name,is_binaan',
-                    'student.regency:id,name',
-                    'mentor:id,name,phone',
-                    'user:id,name,email',
-                    'national',
-                ])
-                    ->where('registration_number', $inputCode)
-                    ->first();
-
-                if ($participant) {
-                    $persona = 'participant';
-                    $targetId = $participant->id;
-                    $isValid = $participant->status !== 'rejected';
-                    $entity = $this->formatParticipantPayload($participant);
-                    $entity['consumption'] = $this->buildConsumptionPayload('participant', $participant->id);
-                } else {
-                    // Fallback lookup if numeric phone or NIK entered
-                    $committee = EventCommittee::where('code', $inputCode)->orWhere('phone', $inputCode)->orWhere('nik', $inputCode)->first();
-                    if ($committee) {
-                        $persona = 'committee';
-                        $targetId = $committee->id;
-                        $isValid = $committee->status === 'active';
-                        $isCheckInToday = $committee->checked_in_at && $committee->checked_in_at->isToday();
-                        if ($isValid && ! $isCheckInToday) {
-                            $committee->updateQuietly(['checked_in_at' => now()]);
-                            $committee->refresh();
-                        }
-                        $entity = $this->formatCommitteePayload($committee, $activeDay);
-                    } else {
-                        $guest = EventGuest::where('code', $inputCode)->orWhere('phone', $inputCode)->first();
-                        if ($guest) {
-                            $persona = 'guest';
-                            $targetId = $guest->id;
-                            $isValid = $guest->status !== 'declined';
-                            $isCheckInToday = $guest->checked_in_at && $guest->checked_in_at->isToday();
-                            if ($isValid && ! $isCheckInToday) {
-                                $guest->updateQuietly(['checked_in_at' => now(), 'status' => 'attended']);
-                                $guest->refresh();
-                            }
-                            $entity = $this->formatGuestPayload($guest);
-                        } else {
-                            $chaperone = NationalChaperone::with([
-                                'province:id,name',
-                                'regency:id,name',
-                                'verifier:id,name',
-                                'participants.student:id,full_name,school_name,school_level,grade,is_binaan,photo_path',
-                                'participants.olimpiade:id,name,category',
-                                'participants.national:id,participant_id,status,shirt_size',
-                            ])->where('phone', $inputCode)->orWhere('nik', $inputCode)->first();
-                            if ($chaperone) {
-                                $persona = 'chaperone';
-                                $targetId = $chaperone->id;
-                                $isValid = $chaperone->status !== 'rejected';
-                                $entity = $this->formatChaperonePayload($chaperone);
-                                $entity['consumption'] = $this->buildConsumptionPayload('chaperone', $chaperone->id);
-                            }
-                        }
-                    }
-                }
-            }
-
-            if ($persona && $targetId && $isValid) {
-                // Auto Check-In Engine (Opsi A)
-                $checkInResult = EventCheckInLog::recordCheckIn(
-                    $persona,
-                    $targetId,
-                    $activeDay,
-                    $activeCheckpoint,
-                    $checkpointLabel,
-                    $user->id
-                );
-
-                if ($checkInResult['is_new']) {
-                    $isFirstCheckIn = true;
-                }
-                $checkInMessage = $checkInResult['message'];
-
+            if ($persona && $targetId) {
                 $entity['check_in_timeline'] = EventCheckInLog::getTimeline($persona, $targetId);
                 $entity['check_in_today'] = EventCheckInLog::getTodayCheckIn($persona, $targetId, $activeCheckpoint);
-                $entity['check_in_message'] = $checkInMessage;
-            } elseif ($persona && $targetId) {
-                $entity['check_in_timeline'] = EventCheckInLog::getTimeline($persona, $targetId);
-                $entity['check_in_today'] = EventCheckInLog::getTodayCheckIn($persona, $targetId, $activeCheckpoint);
-            }
-
-            if (! $persona) {
+                if ($checkInMessage) {
+                    $entity['check_in_message'] = $checkInMessage;
+                }
+            } else {
                 $persona = 'not_found';
             }
         }
@@ -519,6 +373,228 @@ class ParticipantRegistrationController extends Controller
                 'description' => 'Terminal resmi terpadu verifikasi akses masuk venue OMATIQ untuk Peserta, Pendamping, Panitia, dan Tamu Undangan.',
             ],
         ]);
+    }
+
+    public function checkIn(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasAnyRole(['Administrators', 'Verifikator'])) {
+            abort(403, 'Akses Terminal Verifikasi dibatasi khusus untuk akun Administrator dan Verifikator.');
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:120'],
+            'day' => ['nullable', 'integer', 'min:1', 'max:'.EventCheckInLog::TOTAL_DAYS],
+            'checkpoint' => ['required', 'string', 'max:50'],
+            'checkpoint_label' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $inputCode = trim($validated['code']);
+        $activeDay = max(1, min(EventCheckInLog::TOTAL_DAYS, (int) ($validated['day'] ?? 1)));
+        $activeCheckpoint = mb_substr(trim($validated['checkpoint']) ?: 'penginapan', 0, 50);
+        $rawLabel = trim((string) ($validated['checkpoint_label'] ?? ''));
+        $checkpointLabel = mb_substr(
+            $rawLabel !== '' ? $rawLabel : (EventCheckInLog::CHECKPOINT_OPTIONS[$activeCheckpoint] ?? 'Penginapan / Asrama'),
+            0,
+            100
+        );
+
+        $resolved = $this->resolveVerifyTarget($inputCode, $activeDay);
+        $persona = $resolved['persona'];
+        $targetId = $resolved['target_id'];
+        $isValid = $resolved['is_valid'];
+
+        $flashPayload = null;
+        if ($persona && $targetId && $isValid) {
+            if ($persona === 'committee' && $resolved['committee']) {
+                $committee = $resolved['committee'];
+                $isCheckInToday = $committee->checked_in_at && $committee->checked_in_at->isToday();
+                if (! $isCheckInToday) {
+                    $committee->updateQuietly(['checked_in_at' => now()]);
+                }
+            } elseif ($persona === 'guest' && $resolved['guest']) {
+                $guest = $resolved['guest'];
+                $isCheckInToday = $guest->checked_in_at && $guest->checked_in_at->isToday();
+                if (! $isCheckInToday) {
+                    $guest->updateQuietly(['checked_in_at' => now(), 'status' => 'attended']);
+                }
+            }
+
+            $checkInResult = EventCheckInLog::recordCheckIn(
+                $persona,
+                $targetId,
+                $activeDay,
+                $activeCheckpoint,
+                $checkpointLabel,
+                $user->id
+            );
+
+            $flashPayload = [
+                'is_new' => $checkInResult['is_new'],
+                'message' => $checkInResult['message'],
+            ];
+        }
+
+        $redirect = redirect()->route('home.registration.verify', [
+            'registrationNumber' => $inputCode,
+            'day' => $activeDay,
+            'checkpoint' => $activeCheckpoint,
+            'checkpoint_label' => $checkpointLabel,
+        ]);
+
+        if ($flashPayload) {
+            $redirect->with('verify_checkin_flash', $flashPayload);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Resolve verify target strictly read-only without mutating check-in state.
+     *
+     * @return array{persona: ?string, target_id: ?int, is_valid: bool, entity: ?array, committee: ?EventCommittee, guest: ?EventGuest, chaperone: ?NationalChaperone, participant: ?Participant}
+     */
+    private function resolveVerifyTarget(string $inputCode, int $activeDay): array
+    {
+        $persona = null;
+        $targetId = null;
+        $isValid = false;
+        $entity = null;
+        $committee = null;
+        $guest = null;
+        $chaperone = null;
+        $participant = null;
+
+        $chaperoneRelations = [
+            'province:id,name',
+            'regency:id,name',
+            'verifier:id,name',
+            'participants.student:id,full_name,school_name,school_level,grade,is_binaan,photo_path',
+            'participants.olimpiade:id,name,category',
+            'participants.national:id,participant_id,status,shirt_size,pack_received_at',
+        ];
+
+        // 1. Panitia Pelaksana (CREW-XXXXX / PAN-XXXXX)
+        if (preg_match('/^(?:crew|pan)-?/i', $inputCode)) {
+            $committee = EventCommittee::where('code', $inputCode)
+                ->orWhere('phone', $inputCode)
+                ->orWhere('nik', $inputCode)
+                ->first();
+
+            if ($committee) {
+                $persona = 'committee';
+                $targetId = $committee->id;
+                $isValid = $committee->status === 'active';
+                $entity = $this->formatCommitteePayload($committee, $activeDay);
+            }
+        }
+        // 2. Tamu Undangan (INV-XXXXX / VIP-XXXXX)
+        elseif (preg_match('/^(?:inv|vip)-?/i', $inputCode)) {
+            $guest = EventGuest::where('code', $inputCode)
+                ->orWhere('phone', $inputCode)
+                ->first();
+
+            if ($guest) {
+                $persona = 'guest';
+                $targetId = $guest->id;
+                $isValid = $guest->status !== 'declined';
+                $entity = $this->formatGuestPayload($guest);
+            }
+        }
+        // 3. Pendamping Cabang (OFF-XXXXX / CHP-XXXXX)
+        elseif (preg_match('/^(?:off|chp)-?/i', $inputCode)) {
+            $id = $inputCode;
+            if (preg_match('/^off-?0*(\d+)/i', $inputCode, $matches)) {
+                $id = (int) $matches[1];
+            }
+
+            $chaperone = NationalChaperone::with($chaperoneRelations)
+                ->where(function ($q) use ($id, $inputCode) {
+                    if (is_numeric($id)) {
+                        $q->where('id', (int) $id);
+                    }
+                    $q->orWhere('phone', $inputCode)
+                        ->orWhere('nik', $inputCode);
+                })
+                ->first();
+
+            if ($chaperone) {
+                $persona = 'chaperone';
+                $targetId = $chaperone->id;
+                $isValid = $chaperone->status !== 'rejected';
+                $entity = $this->formatChaperonePayload($chaperone);
+                $entity['consumption'] = $this->buildConsumptionPayload('chaperone', $chaperone->id);
+            }
+        }
+        // 4. Peserta OMATIQ (OMQ-...) atau fallback (termasuk rsvp_token tamu dari QR undangan)
+        else {
+            $participant = Participant::with([
+                'olimpiade:id,name,category,event_year',
+                'student:id,full_name,nik,nis,school_name,school_level,grade,photo_path,regency_id,parent_phone,mentor_name,is_binaan',
+                'student.regency:id,name',
+                'mentor:id,name,phone',
+                'user:id,name,email',
+                'national',
+            ])
+                ->where('registration_number', $inputCode)
+                ->first();
+
+            if ($participant) {
+                $persona = 'participant';
+                $targetId = $participant->id;
+                $isValid = $participant->status !== 'rejected';
+                $entity = $this->formatParticipantPayload($participant);
+                $entity['consumption'] = $this->buildConsumptionPayload('participant', $participant->id);
+            } else {
+                $committee = EventCommittee::where('code', $inputCode)
+                    ->orWhere('phone', $inputCode)
+                    ->orWhere('nik', $inputCode)
+                    ->first();
+
+                if ($committee) {
+                    $persona = 'committee';
+                    $targetId = $committee->id;
+                    $isValid = $committee->status === 'active';
+                    $entity = $this->formatCommitteePayload($committee, $activeDay);
+                } else {
+                    $guest = EventGuest::where('code', $inputCode)
+                        ->orWhere('rsvp_token', $inputCode)
+                        ->orWhere('phone', $inputCode)
+                        ->first();
+
+                    if ($guest) {
+                        $persona = 'guest';
+                        $targetId = $guest->id;
+                        $isValid = $guest->status !== 'declined';
+                        $entity = $this->formatGuestPayload($guest);
+                    } else {
+                        $chaperone = NationalChaperone::with($chaperoneRelations)
+                            ->where('phone', $inputCode)
+                            ->orWhere('nik', $inputCode)
+                            ->first();
+
+                        if ($chaperone) {
+                            $persona = 'chaperone';
+                            $targetId = $chaperone->id;
+                            $isValid = $chaperone->status !== 'rejected';
+                            $entity = $this->formatChaperonePayload($chaperone);
+                            $entity['consumption'] = $this->buildConsumptionPayload('chaperone', $chaperone->id);
+                        }
+                    }
+                }
+            }
+        }
+
+        return [
+            'persona' => $persona,
+            'target_id' => $targetId,
+            'is_valid' => $isValid,
+            'entity' => $entity,
+            'committee' => $committee,
+            'guest' => $guest,
+            'chaperone' => $chaperone,
+            'participant' => $participant,
+        ];
     }
 
     public function verifyChaperone(Request $request, ?string $code = null): RedirectResponse
@@ -566,7 +642,7 @@ class ParticipantRegistrationController extends Controller
             'student' => $participant->student ? [
                 'full_name' => $participant->student->full_name,
                 'nik' => $participant->student->nik ? (strlen($participant->student->nik) === 16 ? substr($participant->student->nik, 0, 6).'******'.substr($participant->student->nik, -4) : $participant->student->nik) : null,
-                'nis' => $participant->student->nis,
+                'nis' => $participant->student->nis ? (strlen($participant->student->nis) > 4 ? substr($participant->student->nis, 0, 2).'****'.substr($participant->student->nis, -2) : '****') : null,
                 'school_name' => $participant->student->school_name,
                 'school_level' => $participant->student->school_level,
                 'grade' => $participant->student->grade,
@@ -576,7 +652,9 @@ class ParticipantRegistrationController extends Controller
                 'is_binaan' => (bool) $participant->student->is_binaan,
                 'photo_url' => $participant->student->photo_url,
             ] : null,
-            'verified_at' => now()->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i').' WIB',
+            'verified_at' => $participant->status === 'verified'
+                ? $participant->updated_at?->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i').' WIB'
+                : null,
             'national' => $participant->national ? [
                 'status' => $participant->national->status,
                 'shirt_size' => $participant->national->shirt_size,
@@ -589,6 +667,8 @@ class ParticipantRegistrationController extends Controller
     private function formatChaperonePayload(NationalChaperone $chaperone): array
     {
         $formattedId = 'OFF-'.str_pad((string) $chaperone->id, 5, '0', STR_PAD_LEFT);
+        $participantIds = $chaperone->participants->pluck('id')->all();
+        $consumptionMap = EventConsumptionLog::batchBuildPayloads('participant', $participantIds);
 
         return [
             'id' => $chaperone->id,
@@ -626,7 +706,7 @@ class ParticipantRegistrationController extends Controller
                 'pack_is_received' => ! is_null($p->pack_received_at),
                 'national_status' => $p->national?->status ?? 'unconfirmed',
                 'is_national_verified' => $p->national?->status === 'verified',
-                'consumption' => $this->buildConsumptionPayload('participant', $p->id),
+                'consumption' => $consumptionMap[$p->id] ?? null,
             ])->all(),
         ];
     }
@@ -793,7 +873,8 @@ class ParticipantRegistrationController extends Controller
             'force' => 'nullable|boolean',
         ]);
 
-        $force = (bool) ($request->boolean('force') || $user->hasRole('Administrators'));
+        // Hanya Administrator yang diizinkan melakukan bypass jeda 2 jam
+        $force = $user->hasRole('Administrators') && $request->boolean('force');
 
         $result = EventConsumptionLog::redeem(
             $validated['type'],
@@ -837,9 +918,15 @@ class ParticipantRegistrationController extends Controller
             abort(403, 'Hanya Administrator yang dapat me-reset kehadiran tamu VIP.');
         }
 
+        EventCheckInLog::resetCheckIn('guest', $guest->id);
+
+        $restoredStatus = $guest->status === 'declined'
+            ? 'declined'
+            : ($guest->confirmed_at ? 'confirmed' : 'invited');
+
         $guest->updateQuietly([
             'checked_in_at' => null,
-            'status' => 'confirmed',
+            'status' => $restoredStatus,
         ]);
 
         return back()->with('success', "Status check-in tamu {$guest->name} berhasil di-reset.");
@@ -866,7 +953,7 @@ class ParticipantRegistrationController extends Controller
 
         $deleted = EventCheckInLog::resetCheckIn($persona, $targetId, $logId, $dayNumber);
 
-        // Khusus committee: jika check-in hari ini sudah tidak ada lagi di EventCheckInLog, kosongkan checked_in_at
+        // Khusus committee/guest: kosongkan checked_in_at jika check-in hari ini sudah habis di EventCheckInLog
         if ($persona === 'committee') {
             $hasRemainingToday = EventCheckInLog::query()
                 ->forTarget('committee', $targetId)
@@ -877,7 +964,23 @@ class ParticipantRegistrationController extends Controller
                 EventCommittee::where('id', $targetId)->update(['checked_in_at' => null]);
             }
         } elseif ($persona === 'guest') {
-            EventGuest::where('id', $targetId)->update(['checked_in_at' => null, 'status' => 'confirmed']);
+            $hasRemainingToday = EventCheckInLog::query()
+                ->forTarget('guest', $targetId)
+                ->today()
+                ->exists();
+
+            if (! $hasRemainingToday) {
+                $guest = EventGuest::find($targetId);
+                if ($guest) {
+                    $restoredStatus = $guest->status === 'declined'
+                        ? 'declined'
+                        : ($guest->confirmed_at ? 'confirmed' : 'invited');
+                    $guest->updateQuietly([
+                        'checked_in_at' => null,
+                        'status' => $restoredStatus,
+                    ]);
+                }
+            }
         }
 
         $msg = $deleted > 0
@@ -904,7 +1007,15 @@ class ParticipantRegistrationController extends Controller
         ]);
 
         $chaperone = NationalChaperone::findOrFail($validated['chaperone_id']);
-        $force = (bool) ($request->boolean('force') || $user->hasRole('Administrators'));
+        $assignedIds = $chaperone->participants()->pluck('participants.id')->all();
+        $unauthorizedIds = array_diff($validated['participant_ids'], $assignedIds);
+
+        if (! empty($unauthorizedIds)) {
+            return back()->with('error', 'Terdapat peserta yang tidak terdaftar dalam rombongan pendamping ini.');
+        }
+
+        // Hanya Administrator yang diizinkan melakukan bypass jeda 2 jam
+        $force = $user->hasRole('Administrators') && $request->boolean('force');
 
         $result = EventConsumptionLog::redeemBatchForChaperoneStudents(
             $chaperone,
@@ -942,6 +1053,16 @@ class ParticipantRegistrationController extends Controller
                 return back()->with('error', "Peserta {$displayName} bukan peserta babak nasional dan tidak memiliki alokasi event kit.");
             }
 
+            if ($participant->national->status !== 'verified') {
+                return back()->with('error', "Peserta {$displayName} belum berstatus terverifikasi di Babak Nasional sehingga belum dapat menerima event kit.");
+            }
+
+            if ($participant->national->pack_received_at !== null) {
+                $receivedAtText = $participant->national->pack_received_at->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i').' WIB';
+
+                return back()->with('info', "Event Kit & Kaos untuk {$displayName} sudah diserahkan sebelumnya pada {$receivedAtText}.");
+            }
+
             $participant->national->update([
                 'pack_received_at' => now(),
                 'pack_received_by' => $user->id,
@@ -949,6 +1070,17 @@ class ParticipantRegistrationController extends Controller
         } else {
             $chaperone = NationalChaperone::findOrFail($validated['id']);
             $displayName = $chaperone->name;
+
+            if ($chaperone->status !== 'verified') {
+                return back()->with('error', "Pendamping {$displayName} belum berstatus terverifikasi sehingga belum dapat menerima event kit.");
+            }
+
+            if ($chaperone->pack_received_at !== null) {
+                $receivedAtText = $chaperone->pack_received_at->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i').' WIB';
+
+                return back()->with('info', "Event Kit & Kaos untuk {$displayName} sudah diserahkan sebelumnya pada {$receivedAtText}.");
+            }
+
             $chaperone->update([
                 'pack_received_at' => now(),
                 'pack_received_by' => $user->id,

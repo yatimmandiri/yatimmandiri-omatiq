@@ -210,7 +210,10 @@
             <!-- Footer -->
             <div class="footer">
                 &copy; {{ date('Y') }} Panitia Pelaksana OMATIQ &bull; Laznas Yatim Mandiri<br>
-                Layanan Bantuan & Liaison Officer: 0811-1234-5678 &bull; <a href="https://omatiq.com" style="color: #17524A; text-decoration: none;">www.omatiq.com</a>
+                @php($contact = $guest->support_contact)
+                Pusat Layanan Tamu Undangan ({{ $contact['label'] }}):
+                <a href="{{ $contact['whatsapp_url'] }}" style="color: #17524A; font-weight: 700; text-decoration: underline;">{{ $contact['phone'] }}</a>
+                &bull; <a href="https://omatiq.com" style="color: #17524A; text-decoration: none;">www.omatiq.com</a>
             </div>
         </div>
     </div>

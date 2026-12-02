@@ -6,6 +6,8 @@ use App\Models\Core\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 
 class EventCheckInLog extends Model
 {
@@ -96,39 +98,71 @@ class EventCheckInLog extends Model
         ?string $notes = null
     ): array {
         $today = today()->toDateString();
-        $label = $checkpointLabel ?: (self::CHECKPOINT_OPTIONS[$checkpoint] ?? ucwords(str_replace('_', ' ', $checkpoint)));
+        $safeCheckpoint = mb_substr(trim($checkpoint) ?: 'penginapan', 0, 50);
+        $rawLabel = $checkpointLabel ?: (self::CHECKPOINT_OPTIONS[$safeCheckpoint] ?? ucwords(str_replace('_', ' ', $safeCheckpoint)));
+        $label = mb_substr(trim((string) $rawLabel), 0, 100);
+        $safeDay = max(1, min(self::TOTAL_DAYS, $dayNumber));
 
-        $existing = static::query()
-            ->forTarget($type, $id)
-            ->whereDate('event_date', $today)
-            ->where('checkpoint', $checkpoint)
-            ->first();
+        return Cache::lock("checkin_lock:{$type}:{$id}:{$today}:{$safeCheckpoint}", 10)->block(5, function () use (
+            $type,
+            $id,
+            $today,
+            $safeDay,
+            $safeCheckpoint,
+            $label,
+            $verifierId,
+            $notes
+        ) {
+            $existing = static::query()
+                ->forTarget($type, $id)
+                ->whereDate('event_date', $today)
+                ->where('checkpoint', $safeCheckpoint)
+                ->first();
 
-        if ($existing) {
+            if ($existing) {
+                return [
+                    'is_new' => false,
+                    'log' => $existing,
+                    'message' => "Sudah melakukan check-in hari ini di pos {$existing->checkpoint_label} pada pukul {$existing->checked_in_at?->timezone('Asia/Jakarta')->format('H:i')} WIB.",
+                ];
+            }
+
+            try {
+                $log = static::create([
+                    'target_type' => $type,
+                    'target_id' => $id,
+                    'event_date' => $today,
+                    'day_number' => $safeDay,
+                    'checkpoint' => $safeCheckpoint,
+                    'checkpoint_label' => $label,
+                    'checked_in_at' => now(),
+                    'checked_in_by' => $verifierId,
+                    'notes' => $notes,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                $existing = static::query()
+                    ->forTarget($type, $id)
+                    ->whereDate('event_date', $today)
+                    ->where('checkpoint', $safeCheckpoint)
+                    ->first();
+
+                if ($existing) {
+                    return [
+                        'is_new' => false,
+                        'log' => $existing,
+                        'message' => "Sudah melakukan check-in hari ini di pos {$existing->checkpoint_label} pada pukul {$existing->checked_in_at?->timezone('Asia/Jakarta')->format('H:i')} WIB.",
+                    ];
+                }
+
+                throw new UniqueConstraintViolationException('mysql', '', [], new \Exception('Duplicate check-in'));
+            }
+
             return [
-                'is_new' => false,
-                'log' => $existing,
-                'message' => "Sudah melakukan check-in hari ini di pos {$existing->checkpoint_label} pada pukul {$existing->checked_in_at?->timezone('Asia/Jakarta')->format('H:i')} WIB.",
+                'is_new' => true,
+                'log' => $log,
+                'message' => "Auto Check-In Berhasil! Hadir di {$label} (Hari {$log->day_number}) pukul {$log->checked_in_at->timezone('Asia/Jakarta')->format('H:i')} WIB.",
             ];
-        }
-
-        $log = static::create([
-            'target_type' => $type,
-            'target_id' => $id,
-            'event_date' => $today,
-            'day_number' => max(1, min(self::TOTAL_DAYS, $dayNumber)),
-            'checkpoint' => $checkpoint,
-            'checkpoint_label' => $label,
-            'checked_in_at' => now(),
-            'checked_in_by' => $verifierId,
-            'notes' => $notes,
-        ]);
-
-        return [
-            'is_new' => true,
-            'log' => $log,
-            'message' => "Auto Check-In Berhasil! Hadir di {$label} (Hari {$log->day_number}) pukul {$log->checked_in_at->timezone('Asia/Jakarta')->format('H:i')} WIB.",
-        ];
+        });
     }
 
     public static function getTimeline(string $type, int $id): array
@@ -170,16 +204,28 @@ class EventCheckInLog extends Model
 
             $dayLogs = $logsByDay[$day] ?? [];
             $primaryLog = $dayLogs[0] ?? null;
+            $checkpointLabels = array_values(array_unique(array_filter(array_column($dayLogs, 'checkpoint_label'))));
+            $dynamicTitle = ! empty($checkpointLabels)
+                ? implode(' • ', $checkpointLabels)
+                : $cfg['title'];
+            $dynamicSubtitle = ! empty($dayLogs)
+                ? (count($dayLogs) > 1
+                    ? count($dayLogs).' Titik Kehadiran Tercatat'
+                    : ($primaryLog['checked_in_at'] ?? $cfg['subtitle']))
+                : $cfg['subtitle'];
 
             $timeline[] = [
                 'day_number' => $day,
                 'name' => $cfg['name'],
-                'title' => $cfg['title'],
-                'subtitle' => $cfg['subtitle'],
+                'title' => $dynamicTitle,
+                'default_title' => $cfg['title'],
+                'subtitle' => $dynamicSubtitle,
+                'default_subtitle' => $cfg['subtitle'],
                 'is_checked_in' => ! empty($dayLogs),
                 'primary_time' => $primaryLog['checked_in_at'] ?? null,
                 'primary_date' => $primaryLog['checked_in_date'] ?? null,
                 'primary_checkpoint' => $primaryLog['checkpoint_label'] ?? $cfg['default_checkpoint_label'],
+                'checkpoint_labels' => $checkpointLabels,
                 'primary_verifier' => $primaryLog['verifier_name'] ?? null,
                 'all_logs' => $dayLogs,
             ];

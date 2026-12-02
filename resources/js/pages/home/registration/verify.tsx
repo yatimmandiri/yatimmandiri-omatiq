@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Award,
@@ -11,12 +11,10 @@ import {
     Check,
     CheckCircle2,
     Clock,
-    Coffee,
     Copy,
     Crown,
     ExternalLink,
     GraduationCap,
-    Home,
     Info,
     Mail,
     MapPin,
@@ -24,7 +22,6 @@ import {
     Plus,
     Printer,
     QrCode,
-    RefreshCw,
     RotateCcw,
     Search,
     ShieldAlert,
@@ -38,7 +35,8 @@ import {
     Utensils,
     X,
 } from 'lucide-react';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { confirmAction } from '@/utils/sweetalert';
 import { Button } from '@/components/ui/button';
@@ -76,11 +74,14 @@ type CheckInTimelineItem = {
     day_number: number;
     name: string;
     title: string;
+    default_title?: string;
     subtitle: string;
+    default_subtitle?: string;
     is_checked_in: boolean;
     primary_time?: string | null;
     primary_date?: string | null;
     primary_checkpoint?: string | null;
+    checkpoint_labels?: string[];
     primary_verifier?: string | null;
     all_logs: CheckInLogItem[];
 };
@@ -247,7 +248,13 @@ type GuestEntity = {
 type VerifyProps = {
     pageTitle: string;
     queryCode?: string | null;
-    persona?: 'participant' | 'chaperone' | 'committee' | 'guest' | 'not_found' | null;
+    persona?:
+        | 'participant'
+        | 'chaperone'
+        | 'committee'
+        | 'guest'
+        | 'not_found'
+        | null;
     isValid: boolean;
     isFirstCheckIn?: boolean;
     checkInMessage?: string | null;
@@ -290,7 +297,9 @@ function ConsumptionCard({
     const sessionNames = ['Makan Pagi', 'Makan Siang', 'Makan Malam'];
 
     return (
-        <div className={`mt-6 rounded-3xl border-2 ${isEmerald ? 'border-emerald-500/30' : 'border-teal-500/30'} ${lightBg} p-5 sm:p-6 shadow-sm`}>
+        <div
+            className={`mt-6 rounded-3xl border-2 ${isEmerald ? 'border-emerald-500/30' : 'border-teal-500/30'} ${lightBg} p-5 shadow-sm sm:p-6`}
+        >
             {/* Header info */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
@@ -302,7 +311,8 @@ function ConsumptionCard({
                             Jatah Konsumsi Harian
                         </h4>
                         <p className="text-xs text-slate-500">
-                            3x Makan / Hari (Pagi, Siang, Malam) &bull; Reset otomatis 00:00 WIB
+                            3x Makan / Hari (Pagi, Siang, Malam) &bull; Reset
+                            otomatis 00:00 WIB
                         </p>
                     </div>
                 </div>
@@ -316,8 +326,9 @@ function ConsumptionCard({
                     >
                         {consumption.remaining > 0 ? (
                             <>
-                                <span className="h-2 w-2 rounded-full bg-[#FFE600] animate-pulse" />
-                                Sisa: {consumption.remaining} dari {consumption.max} Porsi
+                                <span className="h-2 w-2 animate-pulse rounded-full bg-[#FFE600]" />
+                                Sisa: {consumption.remaining} dari{' '}
+                                {consumption.max} Porsi
                             </>
                         ) : (
                             'Selesai (3/3 Porsi)'
@@ -329,26 +340,29 @@ function ConsumptionCard({
             {/* 3x Portion Visual Status Cards */}
             <div className="mt-5 grid grid-cols-3 gap-2.5 sm:gap-3.5">
                 {[1, 2, 3].map((num) => {
-                    const log = consumption.logs?.find((l: ConsumptionLog) => l.session_number === num) || consumption.logs?.[num - 1];
+                    const log =
+                        consumption.logs?.find(
+                            (l: ConsumptionLog) => l.session_number === num,
+                        ) || consumption.logs?.[num - 1];
                     const isTaken = num <= consumption.count;
-                    const isNext = num === (consumption.count + 1);
+                    const isNext = num === consumption.count + 1;
 
                     return (
                         <div
                             key={num}
-                            className={`relative flex flex-col justify-between rounded-2xl border p-3 sm:p-4 text-center transition ${
+                            className={`relative flex flex-col justify-between rounded-2xl border p-3 text-center transition sm:p-4 ${
                                 isTaken
                                     ? 'border-emerald-300 bg-emerald-100/70 text-emerald-950 shadow-sm'
                                     : isNext
-                                    ? 'border-amber-300 bg-white ring-2 ring-amber-400/50 shadow-sm'
-                                    : 'border-slate-200/80 bg-white/70 text-slate-400'
+                                      ? 'border-amber-300 bg-white shadow-sm ring-2 ring-amber-400/50'
+                                      : 'border-slate-200/80 bg-white/70 text-slate-400'
                             }`}
                         >
                             <div>
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                <span className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
                                     {sessionNames[num - 1] || `Sesi ${num}`}
                                 </span>
-                                <h5 className="mt-0.5 text-xs sm:text-sm font-black">
+                                <h5 className="mt-0.5 text-xs font-black sm:text-sm">
                                     Porsi {num}
                                 </h5>
                             </div>
@@ -372,12 +386,18 @@ function ConsumptionCard({
                             <div className="text-[11px] font-bold">
                                 {isTaken ? (
                                     <span className="text-emerald-800">
-                                        {log?.redeemed_at ? `${log.redeemed_at} WIB` : 'Sudah Diambil'}
+                                        {log?.redeemed_at
+                                            ? `${log.redeemed_at} WIB`
+                                            : 'Sudah Diambil'}
                                     </span>
                                 ) : isNext ? (
-                                    <span className="text-amber-700 font-extrabold">Giliran Berikutnya</span>
+                                    <span className="font-extrabold text-amber-700">
+                                        Giliran Berikutnya
+                                    </span>
                                 ) : (
-                                    <span className="text-slate-400">Belum Diambil</span>
+                                    <span className="text-slate-400">
+                                        Belum Diambil
+                                    </span>
                                 )}
                             </div>
                         </div>
@@ -389,28 +409,38 @@ function ConsumptionCard({
             <div className="mt-5 space-y-3">
                 {/* 1. Kondisi Jeda 2 Jam (Anti Fraud / Duplikasi) */}
                 {consumption.reason === 'cooldown' && (
-                    <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 sm:p-5 text-amber-950 shadow-sm">
+                    <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-sm sm:p-5">
                         <div className="flex items-start gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-200 text-amber-800">
                                 <Clock className="h-5 w-5" />
                             </div>
                             <div className="flex-1">
-                                <h5 className="text-sm font-black text-amber-900 uppercase tracking-wide">
-                                    ⏳ Jeda Waktu Makan Aktif (Anti-Duplikasi Barcode)
+                                <h5 className="text-sm font-black tracking-wide text-amber-900 uppercase">
+                                    ⏳ Jeda Waktu Makan Aktif (Anti-Duplikasi
+                                    Barcode)
                                 </h5>
                                 <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                                    Porsi ke-{consumption.count} baru saja diambil pukul{' '}
-                                    <span className="font-extrabold underline">{consumption.last_redeemed_time} WIB</span>.
-                                    Untuk mencegah pemakaian ganda oleh pihak lain, sesi berikutnya (Porsi ke-{consumption.next_session})
-                                    baru dapat diambil mulai pukul{' '}
-                                    <span className="font-extrabold underline text-amber-900">{consumption.next_available_time} WIB</span>{' '}
-                                    (jeda 2 jam &bull; &plusmn;{consumption.minutes_left} menit lagi).
+                                    Porsi ke-{consumption.count} baru saja
+                                    diambil pukul{' '}
+                                    <span className="font-extrabold underline">
+                                        {consumption.last_redeemed_time} WIB
+                                    </span>
+                                    . Untuk mencegah pemakaian ganda oleh pihak
+                                    lain, sesi berikutnya (Porsi ke-
+                                    {consumption.next_session}) baru dapat
+                                    diambil mulai pukul{' '}
+                                    <span className="font-extrabold text-amber-900 underline">
+                                        {consumption.next_available_time} WIB
+                                    </span>{' '}
+                                    (jeda 2 jam &bull; &plusmn;
+                                    {consumption.minutes_left} menit lagi).
                                 </p>
 
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
                                     <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-200/80 px-3 py-1.5 text-xs font-bold text-amber-900">
                                         <Clock className="h-3.5 w-3.5" />
-                                        Tersedia Kembali Pukul {consumption.next_available_time} WIB
+                                        Tersedia Kembali Pukul{' '}
+                                        {consumption.next_available_time} WIB
                                     </div>
 
                                     {isAdministrator && (
@@ -418,7 +448,7 @@ function ConsumptionCard({
                                             type="button"
                                             onClick={() => onRedeem(true)}
                                             disabled={isProcessing}
-                                            className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-black text-white hover:bg-rose-700 transition"
+                                            className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-black text-white transition hover:bg-rose-700"
                                             title="Bypass jeda khusus jika disetujui panitia/admin"
                                         >
                                             <ShieldAlert className="h-3.5 w-3.5" />
@@ -433,16 +463,19 @@ function ConsumptionCard({
 
                 {/* 3. Kondisi Jatah Habis (exhausted) */}
                 {consumption.reason === 'exhausted' && (
-                    <div className="flex items-center gap-3.5 rounded-2xl border-2 border-emerald-300 bg-emerald-100/60 p-4 sm:p-5 text-emerald-950">
+                    <div className="flex items-center gap-3.5 rounded-2xl border-2 border-emerald-300 bg-emerald-100/60 p-4 text-emerald-950 sm:p-5">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
                             <CheckCircle2 className="h-6 w-6" />
                         </div>
                         <div>
                             <h5 className="text-sm font-black text-emerald-900 uppercase">
-                                ✅ Seluruh Jatah Konsumsi Hari Ini Lengkap (3/3 Porsi)
+                                ✅ Seluruh Jatah Konsumsi Hari Ini Lengkap (3/3
+                                Porsi)
                             </h5>
                             <p className="mt-0.5 text-xs text-emerald-800">
-                                {entityName} telah mengambil semua 3 porsi makan hari ini. Jatah baru akan otomatis tersedia besok pagi pukul 00:00 WIB.
+                                {entityName} telah mengambil semua 3 porsi makan
+                                hari ini. Jatah baru akan otomatis tersedia
+                                besok pagi pukul 00:00 WIB.
                             </p>
                         </div>
                     </div>
@@ -455,7 +488,7 @@ function ConsumptionCard({
                             type="button"
                             onClick={onReset}
                             disabled={isProcessing}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline transition"
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 transition hover:text-rose-800 hover:underline"
                         >
                             <RotateCcw className="h-3.5 w-3.5" />
                             Reset Kuota Hari Ini (Admin Saja)
@@ -467,24 +500,31 @@ function ConsumptionCard({
             {/* Riwayat Log Pengambilan Hari Ini */}
             {consumption.logs && consumption.logs.length > 0 && (
                 <div className="mt-5 border-t border-slate-200/80 pt-4">
-                    <h5 className="text-xs font-black uppercase tracking-wider text-slate-500">
+                    <h5 className="text-xs font-black tracking-wider text-slate-500 uppercase">
                         Riwayat Pengambilan Hari Ini:
                     </h5>
                     <ul className="mt-2 space-y-2">
                         {consumption.logs.map((log: ConsumptionLog) => (
                             <li
                                 key={log.id}
-                                className="flex flex-wrap items-center justify-between rounded-xl bg-white px-3.5 py-2 text-xs border border-slate-100 shadow-xs"
+                                className="flex flex-wrap items-center justify-between rounded-xl border border-slate-100 bg-white px-3.5 py-2 text-xs shadow-xs"
                             >
                                 <div className="flex items-center gap-2 font-bold text-slate-800">
-                                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-black text-emerald-800 border border-emerald-200">
+                                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-black text-emerald-800">
                                         Porsi {log.session_number}
                                     </span>
                                     <span>Pukul {log.redeemed_at} WIB</span>
                                 </div>
-                                <div className="text-slate-500 text-[11px]">
-                                    Petugas: <span className="font-semibold text-slate-700">{log.verifier_name}</span>
-                                    {log.notes && <span className="ml-1 text-slate-400">({log.notes})</span>}
+                                <div className="text-[11px] text-slate-500">
+                                    Petugas:{' '}
+                                    <span className="font-semibold text-slate-700">
+                                        {log.verifier_name}
+                                    </span>
+                                    {log.notes && (
+                                        <span className="ml-1 text-slate-400">
+                                            ({log.notes})
+                                        </span>
+                                    )}
                                 </div>
                             </li>
                         ))}
@@ -498,36 +538,45 @@ function ConsumptionCard({
 function CheckInTimelineCard({
     timeline,
     activeDay,
+    activeCheckpointLabel,
     isAdministrator = false,
     onResetCheckIn,
     isProcessing = false,
 }: {
     timeline?: CheckInTimelineItem[];
     activeDay: number;
+    activeCheckpointLabel: string;
     isAdministrator?: boolean;
     onResetCheckIn?: (logId?: number, dayNum?: number, label?: string) => void;
     isProcessing?: boolean;
 }) {
-    if (!timeline || timeline.length === 0) return null;
+    if (!timeline || timeline.length === 0) {
+        return null;
+    }
 
     const checkedInCount = timeline.filter((d) => d.is_checked_in).length;
     const allLoggedCheckins = timeline.flatMap((d) =>
-        (d.all_logs || []).map((l) => ({ ...l, day_number: d.day_number, day_name: d.name }))
+        (d.all_logs || []).map((l) => ({
+            ...l,
+            day_number: d.day_number,
+            day_name: d.name,
+        })),
     );
 
     return (
-        <div className="mt-6 rounded-3xl border border-slate-200/90 bg-slate-50/70 p-4 sm:p-6 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/70 pb-3 gap-2">
+        <div className="mt-6 rounded-3xl border border-slate-200/90 bg-slate-50/70 p-4 shadow-xs sm:p-6">
+            <div className="flex flex-col gap-2 border-b border-slate-200/70 pb-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2.5">
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#17524A] text-white shadow-2xs">
                         <Calendar className="size-4" />
                     </div>
                     <div>
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                        <h4 className="text-xs font-black tracking-wider text-slate-800 uppercase">
                             Presensi Kehadiran 4 Hari Acara
                         </h4>
                         <p className="text-[11px] text-slate-500">
-                            Multi-checkpoint per hari &bull; Mendukung kunjungan dinamis (Menteri, Meet & Greet, Venue)
+                            Dinamis sesuai POS / Gate aktif verifikator &bull;
+                            Mendukung multi-lokasi per hari
                         </p>
                     </div>
                 </div>
@@ -535,18 +584,26 @@ function CheckInTimelineCard({
                     <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
                         Kehadiran: {checkedInCount} dari 4 Hari
                     </span>
-                    {isAdministrator && checkedInCount > 0 && onResetCheckIn && (
-                        <button
-                            type="button"
-                            onClick={() => onResetCheckIn(undefined, activeDay, `Hari ${activeDay}`)}
-                            disabled={isProcessing}
-                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition shadow-2xs disabled:opacity-50"
-                            title="Reset seluruh kehadiran hari ini"
-                        >
-                            <RotateCcw className="size-3" />
-                            <span>Reset Hari {activeDay}</span>
-                        </button>
-                    )}
+                    {isAdministrator &&
+                        checkedInCount > 0 &&
+                        onResetCheckIn && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onResetCheckIn(
+                                        undefined,
+                                        activeDay,
+                                        `Hari ${activeDay}`,
+                                    )
+                                }
+                                disabled={isProcessing}
+                                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 shadow-2xs transition hover:bg-rose-100 disabled:opacity-50"
+                                title="Reset seluruh kehadiran hari ini"
+                            >
+                                <RotateCcw className="size-3" />
+                                <span>Reset Hari {activeDay}</span>
+                            </button>
+                        )}
                 </div>
             </div>
 
@@ -554,7 +611,13 @@ function CheckInTimelineCard({
                 {timeline.map((dayItem) => {
                     const isToday = dayItem.day_number === activeDay;
                     const isAttended = dayItem.is_checked_in;
-                    const logCount = dayItem.all_logs?.length || 0;
+                    const logs = dayItem.all_logs || [];
+                    const logCount = logs.length;
+                    const cardTitle = isAttended
+                        ? dayItem.title
+                        : isToday
+                          ? activeCheckpointLabel
+                          : dayItem.default_title || dayItem.title;
 
                     return (
                         <div
@@ -563,24 +626,40 @@ function CheckInTimelineCard({
                                 isAttended
                                     ? 'border-emerald-300 bg-emerald-50 text-emerald-950 shadow-2xs'
                                     : isToday
-                                    ? 'border-amber-300 bg-amber-50/70 text-amber-950 ring-2 ring-amber-400/40 shadow-2xs'
-                                    : 'border-slate-200 bg-white text-slate-400'
+                                      ? 'border-amber-300 bg-amber-50/70 text-amber-950 shadow-2xs ring-2 ring-amber-400/40'
+                                      : 'border-slate-200 bg-white text-slate-400'
                             }`}
                         >
                             <div>
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                    <span className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
                                         {dayItem.name}
                                     </span>
                                     {isToday && (
-                                        <span className="rounded bg-amber-200 px-1.5 py-0.2 text-[9px] font-black text-amber-900">
+                                        <span className="py-0.2 rounded bg-amber-200 px-1.5 text-[9px] font-black text-amber-900">
                                             Sesi Ini
                                         </span>
                                     )}
                                 </div>
-                                <h5 className="mt-1 text-xs font-bold line-clamp-1 text-slate-800" title={dayItem.title}>
-                                    {dayItem.title}
+                                <h5
+                                    className={`mt-1 line-clamp-2 text-xs leading-snug font-bold ${
+                                        isAttended
+                                            ? 'text-emerald-950'
+                                            : isToday
+                                              ? 'text-amber-950'
+                                              : 'text-slate-600'
+                                    }`}
+                                    title={cardTitle}
+                                >
+                                    {logCount > 1
+                                        ? `${logs[0]?.checkpoint_label}`
+                                        : cardTitle}
                                 </h5>
+                                {isToday && !isAttended && (
+                                    <p className="mt-0.5 text-[9px] font-semibold text-amber-700">
+                                        Pos Aktif Saat Ini
+                                    </p>
+                                )}
                             </div>
 
                             <div className="my-2.5 flex justify-center">
@@ -600,24 +679,59 @@ function CheckInTimelineCard({
                                     <div className="font-extrabold text-emerald-800">
                                         {logCount > 1 ? (
                                             <>
-                                                <span>{dayItem.all_logs[0]?.checked_in_at} &bull; {dayItem.all_logs[logCount - 1]?.checked_in_at}</span>
-                                                <div className="mt-1">
-                                                    <span className="inline-block rounded-md bg-emerald-200/90 px-1.5 py-0.5 text-[9px] font-black text-emerald-900">
-                                                        {logCount} Titik Lokasi
-                                                    </span>
-                                                </div>
+                                                <span className="inline-block rounded-md bg-emerald-200/90 px-1.5 py-0.5 text-[9px] font-black text-emerald-900">
+                                                    {logCount} Titik Lokasi
+                                                </span>
+                                                <ul className="mt-1.5 space-y-1 text-left">
+                                                    {logs.map((l) => (
+                                                        <li
+                                                            key={l.id}
+                                                            className="flex items-start justify-between gap-1 rounded-md border border-emerald-200/60 bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900"
+                                                        >
+                                                            <span
+                                                                className="truncate"
+                                                                title={
+                                                                    l.checkpoint_label
+                                                                }
+                                                            >
+                                                                {
+                                                                    l.checkpoint_label
+                                                                }
+                                                            </span>
+                                                            <span className="shrink-0 font-mono text-[9px] text-emerald-700">
+                                                                {l.checked_in_at.replace(
+                                                                    ' WIB',
+                                                                    '',
+                                                                )}
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
                                             </>
                                         ) : (
                                             <>
-                                                <span>{dayItem.primary_time}</span>
-                                                <p className="text-[10px] text-emerald-700 font-semibold truncate" title={dayItem.primary_checkpoint || ''}>
-                                                    {dayItem.primary_checkpoint}
-                                                </p>
+                                                <span>
+                                                    {dayItem.primary_time}
+                                                </span>
+                                                {dayItem.primary_verifier && (
+                                                    <p
+                                                        className="truncate text-[10px] font-medium text-emerald-700"
+                                                        title={
+                                                            dayItem.primary_verifier
+                                                        }
+                                                    >
+                                                        {
+                                                            dayItem.primary_verifier
+                                                        }
+                                                    </p>
+                                                )}
                                             </>
                                         )}
                                     </div>
                                 ) : (
-                                    <span className="text-slate-400 font-medium">Belum Hadir</span>
+                                    <span className="font-medium text-slate-400">
+                                        Belum Hadir
+                                    </span>
                                 )}
                             </div>
                         </div>
@@ -627,29 +741,31 @@ function CheckInTimelineCard({
 
             {/* Riwayat Detail Multi-Checkpoint per Hari */}
             {allLoggedCheckins.length > 0 && (
-                <div className="mt-4 pt-3.5 border-t border-slate-200/70">
-                    <div className="flex items-center justify-between mb-2">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                <div className="mt-4 border-t border-slate-200/70 pt-3.5">
+                    <div className="mb-2 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-slate-600 uppercase">
                             <MapPin className="size-3.5 text-[#17524A]" />
-                            Rute & Titik Kehadiran Tercatat ({allLoggedCheckins.length} Titik)
+                            Rute & Titik Kehadiran Tercatat (
+                            {allLoggedCheckins.length} Titik)
                         </span>
                     </div>
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                         {allLoggedCheckins.map((log) => (
                             <div
                                 key={log.id}
-                                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-2xs hover:border-[#17524A]/30 transition"
+                                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-2xs transition hover:border-[#17524A]/30"
                             >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-black shrink-0">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-[10px] font-black text-emerald-800">
                                         H{log.day_number}
                                     </span>
                                     <div className="min-w-0">
-                                        <p className="font-bold text-slate-800 truncate text-[11px]">
+                                        <p className="truncate text-[11px] font-bold text-slate-800">
                                             {log.checkpoint_label}
                                         </p>
                                         <p className="text-[10px] text-slate-500">
-                                            {log.checked_in_at} &bull; Dicatat oleh {log.verifier_name}
+                                            {log.checked_in_at} &bull; Dicatat
+                                            oleh {log.verifier_name}
                                         </p>
                                     </div>
                                 </div>
@@ -657,10 +773,16 @@ function CheckInTimelineCard({
                                 {isAdministrator && onResetCheckIn && (
                                     <button
                                         type="button"
-                                        onClick={() => onResetCheckIn(log.id, log.day_number, log.checkpoint_label)}
+                                        onClick={() =>
+                                            onResetCheckIn(
+                                                log.id,
+                                                log.day_number,
+                                                log.checkpoint_label,
+                                            )
+                                        }
                                         disabled={isProcessing}
                                         title={`Reset check-in di ${log.checkpoint_label}`}
-                                        className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-1 rounded-lg transition shrink-0 disabled:opacity-50"
+                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                                     >
                                         <Trash2 className="size-3" />
                                         <span>Reset</span>
@@ -676,9 +798,6 @@ function CheckInTimelineCard({
 }
 
 function PackHandoverCard({
-    persona,
-    entityId,
-    entityName,
     shirtSize,
     isReceived,
     receivedAt,
@@ -687,9 +806,6 @@ function PackHandoverCard({
     onHandover,
     onReset,
 }: {
-    persona: 'participant' | 'chaperone';
-    entityId: number;
-    entityName: string;
     shirtSize?: string;
     isReceived: boolean;
     receivedAt?: string | null;
@@ -699,7 +815,7 @@ function PackHandoverCard({
     onReset: () => void;
 }) {
     return (
-        <div className="mt-6 rounded-3xl border-2 border-indigo-200 bg-indigo-50/50 p-4 sm:p-5 shadow-xs">
+        <div className="mt-6 rounded-3xl border-2 border-indigo-200 bg-indigo-50/50 p-4 shadow-xs sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
@@ -707,15 +823,16 @@ function PackHandoverCard({
                     </div>
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-xs font-black uppercase tracking-wider text-indigo-950 sm:text-sm">
+                            <h4 className="text-xs font-black tracking-wider text-indigo-950 uppercase sm:text-sm">
                                 Serah Terima Event Kit & Kaos (Hari 1)
                             </h4>
-                            <span className="rounded-md bg-indigo-200 px-2 py-0.5 text-xs font-black text-indigo-900 border border-indigo-300">
+                            <span className="rounded-md border border-indigo-300 bg-indigo-200 px-2 py-0.5 text-xs font-black text-indigo-900">
                                 Ukuran Kaos: {shirtSize || '-'}
                             </span>
                         </div>
                         <p className="text-xs text-indigo-800/80">
-                            Pengambilan seragam kaos lomba resmi, kunci kamar asrama, & paket ID Pass.
+                            Pengambilan seragam kaos lomba resmi, kunci kamar
+                            asrama, & paket ID Pass.
                         </p>
                     </div>
                 </div>
@@ -728,7 +845,7 @@ function PackHandoverCard({
                                 Kit Sudah Diterima
                             </span>
                             {receivedAt && (
-                                <span className="mt-0.5 text-[10px] text-slate-500 font-medium">
+                                <span className="mt-0.5 text-[10px] font-medium text-slate-500">
                                     {receivedAt}
                                 </span>
                             )}
@@ -738,7 +855,7 @@ function PackHandoverCard({
                             type="button"
                             onClick={onHandover}
                             disabled={isProcessing}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 active:scale-95 transition"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 active:scale-95"
                         >
                             <Check className="size-4 stroke-[3]" />
                             Tandai Pack Diserahkan
@@ -750,7 +867,7 @@ function PackHandoverCard({
                             type="button"
                             onClick={onReset}
                             disabled={isProcessing}
-                            className="inline-flex items-center rounded-xl p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-600 transition"
+                            className="inline-flex items-center rounded-xl p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-600"
                             title="Reset Serah Terima (Admin Saja)"
                         >
                             <RotateCcw className="size-3.5" />
@@ -763,37 +880,40 @@ function PackHandoverCard({
 }
 
 function ChaperoneStudentsMealCard({
-    chaperoneId,
-    chaperoneName,
     participants,
     chaperoneConsumption,
     isProcessing,
     onRedeemBatch,
 }: {
-    chaperoneId: number;
-    chaperoneName: string;
     participants: any[];
     chaperoneConsumption?: ConsumptionData;
     isProcessing: boolean;
     onRedeemBatch: (selectedIds: number[], includeChaperone: boolean) => void;
 }) {
-    if (!participants || participants.length === 0) return null;
-
-    const availableParticipants = participants.filter(
-        (p) => p.consumption && p.consumption.can_redeem
-    );
-
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [includeChaperone, setIncludeChaperone] = useState(false);
 
+    if (!participants || participants.length === 0) {
+        return null;
+    }
+
+    const availableParticipants = participants.filter(
+        (p) => p.consumption && p.consumption.can_redeem,
+    );
+
     const toggleSelect = (id: number) => {
         setSelectedIds((prev) =>
-            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+            prev.includes(id)
+                ? prev.filter((item) => item !== id)
+                : [...prev, id],
         );
     };
 
     const toggleSelectAll = () => {
-        if (selectedIds.length === availableParticipants.length && availableParticipants.length > 0) {
+        if (
+            selectedIds.length === availableParticipants.length &&
+            availableParticipants.length > 0
+        ) {
             setSelectedIds([]);
         } else {
             setSelectedIds(availableParticipants.map((p) => p.id));
@@ -801,10 +921,11 @@ function ChaperoneStudentsMealCard({
     };
 
     const canChaperoneRedeem = chaperoneConsumption?.can_redeem ?? false;
-    const totalPortions = selectedIds.length + (includeChaperone && canChaperoneRedeem ? 1 : 0);
+    const totalPortions =
+        selectedIds.length + (includeChaperone && canChaperoneRedeem ? 1 : 0);
 
     return (
-        <div className="mt-6 rounded-3xl border-2 border-teal-500/40 bg-teal-50/40 p-5 sm:p-6 shadow-sm">
+        <div className="mt-6 rounded-3xl border-2 border-teal-500/40 bg-teal-50/40 p-5 shadow-sm sm:p-6">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#17524A] text-white shadow-sm">
@@ -815,7 +936,8 @@ function ChaperoneStudentsMealCard({
                             Ambilkan Konsumsi Santri Dampingan (Kolektif)
                         </h4>
                         <p className="text-xs text-slate-500">
-                            Pendamping dapat mewakili pengambilan makan santri binaan agar santri dapat beristirahat di kamar.
+                            Pendamping dapat mewakili pengambilan makan santri
+                            binaan agar santri dapat beristirahat di kamar.
                         </p>
                     </div>
                 </div>
@@ -825,9 +947,10 @@ function ChaperoneStudentsMealCard({
                         type="button"
                         onClick={toggleSelectAll}
                         disabled={availableParticipants.length === 0}
-                        className="rounded-xl border border-teal-300 bg-white px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-50 transition shadow-2xs"
+                        className="rounded-xl border border-teal-300 bg-white px-3 py-1.5 text-xs font-bold text-teal-800 shadow-2xs transition hover:bg-teal-50"
                     >
-                        {selectedIds.length === availableParticipants.length && availableParticipants.length > 0
+                        {selectedIds.length === availableParticipants.length &&
+                        availableParticipants.length > 0
                             ? 'Batal Pilih Semua'
                             : `Pilih Semua Santri Siap (${availableParticipants.length})`}
                     </button>
@@ -835,7 +958,7 @@ function ChaperoneStudentsMealCard({
             </div>
 
             {/* List Santri Dampingan dengan Checklist & Status Konsumsi */}
-            <div className="mt-4 divide-y divide-teal-100 rounded-2xl border border-teal-200/80 bg-white shadow-xs overflow-hidden">
+            <div className="mt-4 divide-y divide-teal-100 overflow-hidden rounded-2xl border border-teal-200/80 bg-white shadow-xs">
                 {participants.map((p: any) => {
                     const c = p.consumption;
                     const canRedeem = c?.can_redeem ?? false;
@@ -845,8 +968,10 @@ function ChaperoneStudentsMealCard({
                         <div
                             key={p.id}
                             onClick={() => canRedeem && toggleSelect(p.id)}
-                            className={`flex flex-col sm:flex-row sm:items-center justify-between p-3.5 gap-2 transition select-none ${
-                                canRedeem ? 'cursor-pointer hover:bg-teal-50/60' : 'bg-slate-50/60 opacity-80'
+                            className={`flex flex-col justify-between gap-2 p-3.5 transition select-none sm:flex-row sm:items-center ${
+                                canRedeem
+                                    ? 'cursor-pointer hover:bg-teal-50/60'
+                                    : 'bg-slate-50/60 opacity-80'
                             } ${isSelected ? 'bg-teal-50/90 font-medium' : ''}`}
                         >
                             <div className="flex items-center gap-3">
@@ -859,15 +984,22 @@ function ChaperoneStudentsMealCard({
                                 />
                                 <div>
                                     <div className="flex items-center gap-2">
-                                        <p className="text-xs sm:text-sm font-bold text-slate-900">{p.name}</p>
-                                        <span className="font-mono text-[10px] text-slate-500">({p.registration_number})</span>
+                                        <p className="text-xs font-bold text-slate-900 sm:text-sm">
+                                            {p.name}
+                                        </p>
+                                        <span className="font-mono text-[10px] text-slate-500">
+                                            ({p.registration_number})
+                                        </span>
                                         {p.shirt_size && (
-                                            <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-bold text-slate-600">
+                                            <span className="py-0.2 rounded bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
                                                 Kaos: {p.shirt_size}
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-[11px] text-slate-500">{p.olimpiade_name} &bull; {p.school_name}</p>
+                                    <p className="text-[11px] text-slate-500">
+                                        {p.olimpiade_name} &bull;{' '}
+                                        {p.school_name}
+                                    </p>
                                 </div>
                             </div>
 
@@ -875,11 +1007,15 @@ function ChaperoneStudentsMealCard({
                                 {c ? (
                                     c.reason === 'ready' ? (
                                         <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-black text-emerald-800">
-                                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                                            Siap Porsi {c.next_session} (Sisa {c.remaining}x)
+                                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+                                            Siap Porsi {c.next_session} (Sisa{' '}
+                                            {c.remaining}x)
                                         </span>
                                     ) : c.reason === 'cooldown' ? (
-                                        <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800" title={c.message || ''}>
+                                        <span
+                                            className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800"
+                                            title={c.message || ''}
+                                        >
                                             <Clock className="size-3" />
                                             Jeda ({c.next_available_time} WIB)
                                         </span>
@@ -890,7 +1026,9 @@ function ChaperoneStudentsMealCard({
                                         </span>
                                     )
                                 ) : (
-                                    <span className="text-[11px] text-slate-400">Data konsumsi tidak tersedia</span>
+                                    <span className="text-[11px] text-slate-400">
+                                        Data konsumsi tidak tersedia
+                                    </span>
                                 )}
                             </div>
                         </div>
@@ -899,20 +1037,29 @@ function ChaperoneStudentsMealCard({
             </div>
 
             {/* Opsi Jatah Pendamping & CTA Submit */}
-            <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl bg-white p-3.5 border border-teal-200 shadow-2xs">
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-teal-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
                 {canChaperoneRedeem ? (
-                    <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-teal-900 select-none">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-xs font-bold text-teal-900 select-none">
                         <input
                             type="checkbox"
                             checked={includeChaperone}
-                            onChange={(e) => setIncludeChaperone(e.target.checked)}
+                            onChange={(e) =>
+                                setIncludeChaperone(e.target.checked)
+                            }
                             className="h-4 w-4 rounded border-slate-300 text-[#17524A] focus:ring-[#17524A]"
                         />
-                        <span>Sertakan juga jatah makan pendamping sendiri (+1 Porsi)</span>
+                        <span>
+                            Sertakan juga jatah makan pendamping sendiri (+1
+                            Porsi)
+                        </span>
                     </label>
                 ) : (
-                    <span className="text-xs text-slate-500 font-medium">
-                        (Jatah makan pendamping: {chaperoneConsumption?.reason === 'exhausted' ? 'Lengkap 3/3' : 'Sedang cooldown'})
+                    <span className="text-xs font-medium text-slate-500">
+                        (Jatah makan pendamping:{' '}
+                        {chaperoneConsumption?.reason === 'exhausted'
+                            ? 'Lengkap 3/3'
+                            : 'Sedang cooldown'}
+                        )
                     </span>
                 )}
 
@@ -920,7 +1067,7 @@ function ChaperoneStudentsMealCard({
                     type="button"
                     onClick={() => onRedeemBatch(selectedIds, includeChaperone)}
                     disabled={totalPortions === 0 || isProcessing}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#17524A] px-5 py-2.5 text-xs font-black text-white shadow-md shadow-[#17524A]/20 hover:bg-[#13443d] active:scale-95 transition disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#17524A] px-5 py-2.5 text-xs font-black text-white shadow-md shadow-[#17524A]/20 transition hover:bg-[#13443d] active:scale-95 disabled:opacity-50"
                 >
                     <Utensils className="size-4" />
                     Ambilkan Konsumsi ({totalPortions} Porsi) ➔
@@ -929,6 +1076,37 @@ function ChaperoneStudentsMealCard({
         </div>
     );
 }
+
+const DEFAULT_DAY_OPTIONS: Record<number, DayOption> = {
+    1: {
+        name: 'Hari 1',
+        title: 'Kedatangan & Penginapan',
+        subtitle: 'Check-in Asrama & Pengambilan Pack',
+        default_checkpoint: 'penginapan',
+        default_checkpoint_label: 'Penginapan / Asrama',
+    },
+    2: {
+        name: 'Hari 2',
+        title: 'Venue Lomba (Hari 1)',
+        subtitle: 'Penyisihan / Sesi Pagi',
+        default_checkpoint: 'venue_lomba',
+        default_checkpoint_label: 'Venue Perlombaan Gate Utama',
+    },
+    3: {
+        name: 'Hari 3',
+        title: 'Venue Lomba (Hari 2)',
+        subtitle: 'Babak Final & Pengumuman',
+        default_checkpoint: 'venue_lomba',
+        default_checkpoint_label: 'Venue Perlombaan Gate Utama',
+    },
+    4: {
+        name: 'Hari 4',
+        title: 'Study Tour & Jamuan Ramah Tamah',
+        subtitle: 'Wisata Edukasi & Makan Bersama Kontingen',
+        default_checkpoint: 'study_tour',
+        default_checkpoint_label: 'Study Tour & Jamuan Ramah Tamah',
+    },
+};
 
 const DEFAULT_CHECKPOINTS: Record<string, string> = {
     penginapan: '🏨 Penginapan / Asrama & Kumpul Bus',
@@ -966,24 +1144,42 @@ export default function UniversalVerifyPage({
     committee: propCommittee,
     guest: propGuest,
 }: VerifyProps) {
-    const { flash } = usePage().props as unknown as { flash?: { success?: string | null; error?: string | null; info?: string | null } };
+    const { flash } = usePage().props as unknown as {
+        flash?: {
+            success?: string | null;
+            error?: string | null;
+            info?: string | null;
+        };
+    };
     const activeCode = queryCode ?? queryRegistrationNumber ?? '';
     const [searchQuery, setSearchQuery] = useState(activeCode);
     const [copied, setCopied] = useState(false);
     const [isCameraActive, setIsCameraActive] = useState(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
     const [isProcessingAction, setIsProcessingAction] = useState(false);
-    const [scanCooldownCountdown, setScanCooldownCountdown] = useState<number>(0);
+    const [scanCooldownCountdown, setScanCooldownCountdown] =
+        useState<number>(0);
 
-    const [customCheckpoints, setCustomCheckpoints] = useState<CustomCheckpoint[]>(() => {
+    const resolvedDayOptions =
+        dayOptions && Object.keys(dayOptions).length > 0
+            ? dayOptions
+            : DEFAULT_DAY_OPTIONS;
+
+    const [customCheckpoints, setCustomCheckpoints] = useState<
+        CustomCheckpoint[]
+    >(() => {
         if (typeof window !== 'undefined') {
             try {
                 const saved = localStorage.getItem('omatiq_custom_checkpoints');
-                if (saved) return JSON.parse(saved);
+
+                if (saved) {
+                    return JSON.parse(saved);
+                }
             } catch {
                 // ignore
             }
         }
+
         return [];
     });
 
@@ -992,53 +1188,122 @@ export default function UniversalVerifyPage({
 
     const [activeDay, setActiveDay] = useState<number>(() => {
         if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+
+            if (params.has('day') && activeDayProp) {
+                return activeDayProp;
+            }
+
             const saved = localStorage.getItem('omatiq_verify_day');
-            if (saved) return Number(saved);
+
+            if (saved) {
+                return Number(saved);
+            }
         }
+
         return activeDayProp || 1;
     });
 
     const [activeCheckpoint, setActiveCheckpoint] = useState<string>(() => {
         if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+
+            if (params.has('checkpoint') && activeCheckpointProp) {
+                return activeCheckpointProp;
+            }
+
             const saved = localStorage.getItem('omatiq_verify_checkpoint');
-            if (saved) return saved;
+
+            if (saved) {
+                return saved;
+            }
         }
+
         return activeCheckpointProp || 'penginapan';
     });
 
-    const [activeCheckpointLabel, setActiveCheckpointLabel] = useState<string>(() => {
-        if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('omatiq_verify_checkpoint_label');
-            if (saved) return saved;
-        }
-        return activeCheckpointLabelProp || 'Penginapan / Asrama';
-    });
+    const [activeCheckpointLabel, setActiveCheckpointLabel] = useState<string>(
+        () => {
+            if (typeof window !== 'undefined') {
+                const params = new URLSearchParams(window.location.search);
+
+                if (
+                    params.has('checkpoint_label') &&
+                    activeCheckpointLabelProp
+                ) {
+                    return activeCheckpointLabelProp;
+                }
+
+                const saved = localStorage.getItem(
+                    'omatiq_verify_checkpoint_label',
+                );
+
+                if (saved) {
+                    return saved;
+                }
+            }
+
+            return activeCheckpointLabelProp || 'Penginapan / Asrama';
+        },
+    );
 
     const searchInputRef = useRef<HTMLInputElement>(null);
     const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
+    const audioCtxRef = useRef<AudioContext | null>(null);
     const isScanLockedRef = useRef(false);
     const scannerContainerId = 'venue-qr-reader';
 
     // Resolve active persona & data
-    const resolvedPersona = persona ?? (
-        propCommittee ? 'committee' :
-        propGuest ? 'guest' :
-        propChaperone ? 'chaperone' :
-        propParticipant ? 'participant' :
-        activeCode ? 'not_found' : null
-    );
+    const resolvedPersona =
+        persona ??
+        (propCommittee
+            ? 'committee'
+            : propGuest
+              ? 'guest'
+              : propChaperone
+                ? 'chaperone'
+                : propParticipant
+                  ? 'participant'
+                  : activeCode
+                    ? 'not_found'
+                    : null);
 
-    const activeEntity = entity ?? (
-        resolvedPersona === 'committee' ? propCommittee :
-        resolvedPersona === 'guest' ? propGuest :
-        resolvedPersona === 'chaperone' ? propChaperone :
-        resolvedPersona === 'participant' ? propParticipant : null
-    );
+    const activeEntity =
+        entity ??
+        (resolvedPersona === 'committee'
+            ? propCommittee
+            : resolvedPersona === 'guest'
+              ? propGuest
+              : resolvedPersona === 'chaperone'
+                ? propChaperone
+                : resolvedPersona === 'participant'
+                  ? propParticipant
+                  : null);
 
-    // Audio chime on scan
+    // Audio chime on scan — reuse single AudioContext instance to prevent browser context limit leak
     const playChime = (valid: boolean, firstTime: boolean) => {
         try {
-            const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+            const AudioCtx =
+                window.AudioContext ||
+                (
+                    window as unknown as {
+                        webkitAudioContext: typeof AudioContext;
+                    }
+                ).webkitAudioContext;
+
+            if (
+                !audioCtxRef.current ||
+                audioCtxRef.current.state === 'closed'
+            ) {
+                audioCtxRef.current = new AudioCtx();
+            }
+
+            const ctx = audioCtxRef.current;
+
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+            }
+
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.connect(gain);
@@ -1046,29 +1311,39 @@ export default function UniversalVerifyPage({
 
             if (valid) {
                 osc.type = 'sine';
+
                 if (firstTime) {
-                    // Double high chime (First check-in / Valid)
-                    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-                    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
+                    // Double high chime 880Hz -> 1320Hz (First check-in / Valid)
+                    osc.frequency.setValueAtTime(880, ctx.currentTime);
+                    osc.frequency.setValueAtTime(1320, ctx.currentTime + 0.1);
                     gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+                    gain.gain.exponentialRampToValueAtTime(
+                        0.01,
+                        ctx.currentTime + 0.35,
+                    );
                     osc.start();
                     osc.stop(ctx.currentTime + 0.35);
                 } else {
-                    // Repeated scan
-                    osc.frequency.setValueAtTime(659.25, ctx.currentTime); // E5
+                    // Repeated scan 587Hz
+                    osc.frequency.setValueAtTime(587, ctx.currentTime);
                     gain.gain.setValueAtTime(0.12, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+                    gain.gain.exponentialRampToValueAtTime(
+                        0.01,
+                        ctx.currentTime + 0.25,
+                    );
                     osc.start();
                     osc.stop(ctx.currentTime + 0.25);
                 }
             } else {
-                // Low sawtooth warning (Not found / Invalid)
+                // Low sawtooth warning 330Hz -> 220Hz (Not found / Invalid)
                 osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(220, ctx.currentTime);
-                osc.frequency.setValueAtTime(160, ctx.currentTime + 0.15);
+                osc.frequency.setValueAtTime(330, ctx.currentTime);
+                osc.frequency.setValueAtTime(220, ctx.currentTime + 0.15);
                 gain.gain.setValueAtTime(0.2, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+                gain.gain.exponentialRampToValueAtTime(
+                    0.01,
+                    ctx.currentTime + 0.4,
+                );
                 osc.start();
                 osc.stop(ctx.currentTime + 0.4);
             }
@@ -1081,18 +1356,26 @@ export default function UniversalVerifyPage({
         if (activeCode) {
             playChime(isValid, Boolean(isFirstCheckIn));
         }
+
         // Always refocus input for USB barcode cashier gun scanner continuous flow
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
     }, [activeCode, isValid, isFirstCheckIn]);
 
-    // Clean up camera on unmount
+    // Clean up camera and AudioContext on unmount
     useEffect(() => {
         return () => {
             if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
-                html5QrCodeRef.current.stop().catch(() => {}).finally(() => {
-                    html5QrCodeRef.current?.clear();
-                });
+                html5QrCodeRef.current
+                    .stop()
+                    .catch(() => {})
+                    .finally(() => {
+                        html5QrCodeRef.current?.clear();
+                    });
+            }
+
+            if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+                audioCtxRef.current.close().catch(() => {});
             }
         };
     }, []);
@@ -1107,9 +1390,17 @@ export default function UniversalVerifyPage({
                 const pathParts = url.pathname.split('/').filter(Boolean);
 
                 if (pathParts.length > 0) {
-                    const lastPart = decodeURIComponent(pathParts[pathParts.length - 1]);
-                    if (lastPart.toLowerCase() === 'konfirmasi' && pathParts.length >= 2) {
-                        return decodeURIComponent(pathParts[pathParts.length - 2]);
+                    const lastPart = decodeURIComponent(
+                        pathParts[pathParts.length - 1],
+                    );
+
+                    if (
+                        lastPart.toLowerCase() === 'konfirmasi' &&
+                        pathParts.length >= 2
+                    ) {
+                        return decodeURIComponent(
+                            pathParts[pathParts.length - 2],
+                        );
                     }
 
                     return lastPart;
@@ -1122,50 +1413,96 @@ export default function UniversalVerifyPage({
         return text;
     };
 
-    const navigateToCode = (
+    // Scan / catat check-in resmi melalui POST ber-CSRF
+    const scanAndCheckIn = (
         code: string,
         dayNum: number = activeDay,
         cp: string = activeCheckpoint,
-        cpLabel: string = activeCheckpointLabel
+        cpLabel: string = activeCheckpointLabel,
     ) => {
         const cleanCode = extractCode(code);
-        if (!cleanCode) return;
+
+        if (!cleanCode) {
+            return;
+        }
+
+        setIsProcessingAction(true);
+        router.post(
+            '/verifikasi/checkin',
+            {
+                code: cleanCode,
+                day: dayNum,
+                checkpoint: cp,
+                checkpoint_label: cpLabel,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setIsProcessingAction(false),
+            },
+        );
+    };
+
+    // Navigasi read-only (GET) saat ganti hari/pos atau inspect data agar tidak memicu check-in palsu
+    const navigateViewOnly = (
+        code: string,
+        dayNum: number = activeDay,
+        cp: string = activeCheckpoint,
+        cpLabel: string = activeCheckpointLabel,
+    ) => {
+        const cleanCode = extractCode(code);
+
+        if (!cleanCode) {
+            return;
+        }
 
         const url = `/verifikasi/${encodeURIComponent(cleanCode)}`;
         router.get(
             url,
             { day: dayNum, checkpoint: cp, checkpoint_label: cpLabel },
-            { preserveScroll: true }
+            { preserveScroll: true },
         );
     };
 
     const handleDayChange = (newDay: number) => {
         setActiveDay(newDay);
+
         if (typeof window !== 'undefined') {
             localStorage.setItem('omatiq_verify_day', String(newDay));
         }
+
         if (activeCode) {
-            navigateToCode(activeCode, newDay, activeCheckpoint, activeCheckpointLabel);
+            navigateViewOnly(
+                activeCode,
+                newDay,
+                activeCheckpoint,
+                activeCheckpointLabel,
+            );
         }
     };
 
-    const handleCheckpointChange = (newCheckpoint: string, newLabel: string) => {
+    const handleCheckpointChange = (
+        newCheckpoint: string,
+        newLabel: string,
+    ) => {
         setActiveCheckpoint(newCheckpoint);
         setActiveCheckpointLabel(newLabel);
+
         if (typeof window !== 'undefined') {
             localStorage.setItem('omatiq_verify_checkpoint', newCheckpoint);
             localStorage.setItem('omatiq_verify_checkpoint_label', newLabel);
         }
+
         if (activeCode) {
-            navigateToCode(activeCode, activeDay, newCheckpoint, newLabel);
+            navigateViewOnly(activeCode, activeDay, newCheckpoint, newLabel);
         }
     };
 
     const handleSearch = (e: FormEvent) => {
         e.preventDefault();
         const trimmed = searchQuery.trim();
+
         if (trimmed) {
-            navigateToCode(trimmed);
+            scanAndCheckIn(trimmed);
         }
     };
 
@@ -1189,8 +1526,10 @@ export default function UniversalVerifyPage({
                     console.error('Error stopping QR scanner:', err);
                 }
             }
+
             setIsCameraActive(false);
             setCameraError(null);
+
             return;
         }
 
@@ -1216,20 +1555,26 @@ export default function UniversalVerifyPage({
                     (decodedText) => {
                         // Success callback
                         const detected = extractCode(decodedText);
-                        if (!detected) return;
+
+                        if (!detected) {
+                            return;
+                        }
 
                         // Cegah multi-frame burst saat kartu masih berada di depan kamera
-                        if (isScanLockedRef.current) return;
+                        if (isScanLockedRef.current) {
+                            return;
+                        }
 
                         isScanLockedRef.current = true;
                         setScanCooldownCountdown(3);
                         setSearchQuery(detected);
-                        navigateToCode(detected);
+                        scanAndCheckIn(detected);
 
                         let secondsLeft = 3;
                         const interval = setInterval(() => {
                             secondsLeft -= 1;
                             setScanCooldownCountdown(secondsLeft);
+
                             if (secondsLeft <= 0) {
                                 clearInterval(interval);
                                 isScanLockedRef.current = false;
@@ -1239,11 +1584,14 @@ export default function UniversalVerifyPage({
                     },
                     () => {
                         // Frame scan error / no QR detected, ignore frame failures
-                    }
+                    },
                 );
             } catch (err: any) {
                 console.error('Failed to start camera:', err);
-                setCameraError(err?.message || 'Tidak dapat mengakses kamera. Pastikan izin kamera telah diberikan di peramban.');
+                setCameraError(
+                    err?.message ||
+                        'Tidak dapat mengakses kamera. Pastikan izin kamera telah diberikan di peramban.',
+                );
                 setIsCameraActive(false);
             }
         }, 100);
@@ -1251,7 +1599,10 @@ export default function UniversalVerifyPage({
 
     // Redeem consumption (manual button)
     const handleRedeemConsumption = (force: boolean = false) => {
-        if (!activeEntity?.id || !resolvedPersona) return;
+        if (!activeEntity?.id || !resolvedPersona) {
+            return;
+        }
+
         setIsProcessingAction(true);
         router.post(
             '/verifikasi/consumption/redeem',
@@ -1264,13 +1615,15 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
     // Reset daily consumption (Admin only)
     const handleResetConsumption = async () => {
-        if (!activeEntity?.id || !resolvedPersona) return;
+        if (!activeEntity?.id || !resolvedPersona) {
+            return;
+        }
 
         const confirmed = await confirmAction({
             title: 'Reset Kuota Konsumsi?',
@@ -1280,7 +1633,9 @@ export default function UniversalVerifyPage({
             icon: 'warning',
         });
 
-        if (!confirmed) return;
+        if (!confirmed) {
+            return;
+        }
 
         setIsProcessingAction(true);
         router.post(
@@ -1292,13 +1647,15 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
     // Reset VIP Guest Check-in (Admin only)
     const handleResetGuestCheckIn = async () => {
-        if (!activeEntity?.id) return;
+        if (!activeEntity?.id) {
+            return;
+        }
 
         const confirmed = await confirmAction({
             title: 'Reset Kehadiran Tamu?',
@@ -1308,7 +1665,9 @@ export default function UniversalVerifyPage({
             icon: 'warning',
         });
 
-        if (!confirmed) return;
+        if (!confirmed) {
+            return;
+        }
 
         setIsProcessingAction(true);
         router.post(
@@ -1317,12 +1676,15 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
     // Serah terima pack & kaos (Hari 1)
-    const handleHandoverPack = (type: 'participant' | 'chaperone', id: number) => {
+    const handleHandoverPack = (
+        type: 'participant' | 'chaperone',
+        id: number,
+    ) => {
         setIsProcessingAction(true);
         router.post(
             '/verifikasi/pack/handover',
@@ -1330,12 +1692,15 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
     // Reset serah terima pack & kaos (Admin only)
-    const handleResetPack = async (type: 'participant' | 'chaperone', id: number) => {
+    const handleResetPack = async (
+        type: 'participant' | 'chaperone',
+        id: number,
+    ) => {
         const confirmed = await confirmAction({
             title: 'Reset Serah Terima Pack?',
             text: 'Status serah terima event kit & kaos akan dikembalikan menjadi belum diterima.',
@@ -1343,7 +1708,10 @@ export default function UniversalVerifyPage({
             cancelButtonText: 'Batal',
             icon: 'warning',
         });
-        if (!confirmed) return;
+
+        if (!confirmed) {
+            return;
+        }
 
         setIsProcessingAction(true);
         router.post(
@@ -1352,13 +1720,18 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
     // Pengambilan konsumsi kolektif santri binaan oleh pendamping
-    const handleRedeemChaperoneStudents = async (selectedIds: number[], includeChaperone: boolean) => {
-        if (selectedIds.length === 0 && !includeChaperone) return;
+    const handleRedeemChaperoneStudents = async (
+        selectedIds: number[],
+        includeChaperone: boolean,
+    ) => {
+        if (selectedIds.length === 0 && !includeChaperone) {
+            return;
+        }
 
         const totalCount = selectedIds.length + (includeChaperone ? 1 : 0);
         const confirmed = await confirmAction({
@@ -1368,7 +1741,10 @@ export default function UniversalVerifyPage({
             cancelButtonText: 'Batal',
             icon: 'question',
         });
-        if (!confirmed) return;
+
+        if (!confirmed) {
+            return;
+        }
 
         setIsProcessingAction(true);
         router.post(
@@ -1381,7 +1757,7 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
@@ -1389,15 +1765,30 @@ export default function UniversalVerifyPage({
     const handleAddCustomPos = (e: FormEvent) => {
         e.preventDefault();
         const trimmed = newCustomPosName.trim();
-        if (!trimmed) return;
 
-        const slug = 'custom_' + trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        if (!trimmed) {
+            return;
+        }
+
+        const slug =
+            'custom_' +
+            trimmed
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_+|_+$/g, '');
         const label = `📍 ${trimmed}`;
 
-        const updated = [...customCheckpoints.filter((c) => c.key !== slug), { key: slug, label }];
+        const updated = [
+            ...customCheckpoints.filter((c) => c.key !== slug),
+            { key: slug, label },
+        ];
         setCustomCheckpoints(updated);
+
         if (typeof window !== 'undefined') {
-            localStorage.setItem('omatiq_custom_checkpoints', JSON.stringify(updated));
+            localStorage.setItem(
+                'omatiq_custom_checkpoints',
+                JSON.stringify(updated),
+            );
         }
 
         handleCheckpointChange(slug, label);
@@ -1409,24 +1800,42 @@ export default function UniversalVerifyPage({
     const handleDeleteCustomPos = (keyToDelete: string) => {
         const updated = customCheckpoints.filter((c) => c.key !== keyToDelete);
         setCustomCheckpoints(updated);
+
         if (typeof window !== 'undefined') {
-            localStorage.setItem('omatiq_custom_checkpoints', JSON.stringify(updated));
+            localStorage.setItem(
+                'omatiq_custom_checkpoints',
+                JSON.stringify(updated),
+            );
         }
+
         if (activeCheckpoint === keyToDelete) {
-            handleCheckpointChange('penginapan', DEFAULT_CHECKPOINTS.penginapan);
+            handleCheckpointChange(
+                'penginapan',
+                DEFAULT_CHECKPOINTS.penginapan,
+            );
         }
     };
 
     // Reset Check-in Log (Khusus Administrator)
-    const handleResetCheckIn = async (logId?: number, dayNum?: number, label?: string) => {
-        if (!activeEntity?.id || !resolvedPersona) return;
+    const handleResetCheckIn = async (
+        logId?: number,
+        dayNum?: number,
+        label?: string,
+    ) => {
+        if (!activeEntity?.id || !resolvedPersona) {
+            return;
+        }
 
-        const targetName = activeEntity.student?.full_name || activeEntity.name || activeEntity.registration_number || 'entitas';
+        const targetName =
+            activeEntity.student?.full_name ||
+            activeEntity.name ||
+            activeEntity.registration_number ||
+            'entitas';
         const title = logId
             ? `Reset Kehadiran di ${label || 'Pos Ini'}?`
             : dayNum
-            ? `Reset Semua Kehadiran Hari ${dayNum}?`
-            : 'Reset Kehadiran Hari Ini?';
+              ? `Reset Semua Kehadiran Hari ${dayNum}?`
+              : 'Reset Kehadiran Hari Ini?';
 
         const text = logId
             ? `Catatan absensi di ${label || 'pos ini'} untuk ${targetName} akan dihapus dari sistem.`
@@ -1440,7 +1849,9 @@ export default function UniversalVerifyPage({
             icon: 'warning',
         });
 
-        if (!confirmed) return;
+        if (!confirmed) {
+            return;
+        }
 
         setIsProcessingAction(true);
         router.post(
@@ -1454,7 +1865,7 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 onFinish: () => setIsProcessingAction(false),
-            }
+            },
         );
     };
 
@@ -1462,7 +1873,9 @@ export default function UniversalVerifyPage({
         <>
             <Head title={pageTitle || 'Universal Gate Terminal OMATIQ'} />
 
-            <div className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-4 pt-24 ${activeEntity?.consumption ? 'pb-36 sm:pb-32' : 'pb-24'} sm:px-6 lg:px-8`}>
+            <div
+                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-4 pt-24 ${activeEntity?.consumption ? 'pb-36 sm:pb-32' : 'pb-24'} sm:px-6 lg:px-8`}
+            >
                 {/* Background ambient lighting */}
                 <div className="pointer-events-none absolute -top-20 left-1/2 h-[500px] w-[500px] -translate-x-1/2 rounded-full bg-[#17524A]/10 blur-3xl sm:w-[800px]" />
                 <div className="pointer-events-none absolute top-1/3 -right-20 h-72 w-72 rounded-full bg-[#FFE600]/15 blur-3xl" />
@@ -1479,7 +1892,12 @@ export default function UniversalVerifyPage({
                             Pintu Masuk & Verifikasi Akses Venue
                         </h1>
                         <p className="mx-auto mt-2 max-w-lg text-sm text-[#64748b]">
-                            Satu terminal terpadu untuk pemindaian lanyard pass seluruh entitas: <strong>Peserta, Pendamping, Panitia, dan Tamu Undangan</strong>.
+                            Satu terminal terpadu untuk pemindaian lanyard pass
+                            seluruh entitas:{' '}
+                            <strong>
+                                Peserta, Pendamping, Panitia, dan Tamu Undangan
+                            </strong>
+                            .
                         </p>
                     </div>
 
@@ -1509,38 +1927,71 @@ export default function UniversalVerifyPage({
                         </div>
                     )}
 
-
-
-                    {/* Tanggal Otomatis & Pos Verifikator Aktif */}
+                    {/* Tanggal Otomatis, Hari Acara Aktif & Pos Verifikator Aktif */}
                     <div className="mb-4 rounded-2xl border border-[#17524A]/20 bg-white/95 p-3.5 shadow-sm backdrop-blur-md">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-center">
                             <div>
-                                <span className="text-[10px] font-black uppercase tracking-wider text-[#17524A]">
+                                <span className="text-[10px] font-black tracking-wider text-[#17524A] uppercase">
                                     TANGGAL PRESENSI (OTOMATIS):
                                 </span>
-                                <div className="mt-1 inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-black text-[#17524A] border border-emerald-200">
+                                <div className="mt-1 inline-flex w-full items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-[#17524A]">
                                     <span>📅</span>
-                                    <span>
-                                        {new Date().toLocaleDateString('id-ID', {
-                                            weekday: 'long',
-                                            day: 'numeric',
-                                            month: 'long',
-                                            year: 'numeric',
-                                        })}
+                                    <span className="truncate">
+                                        {new Date().toLocaleDateString(
+                                            'id-ID',
+                                            {
+                                                weekday: 'long',
+                                                day: 'numeric',
+                                                month: 'long',
+                                                year: 'numeric',
+                                            },
+                                        )}
                                     </span>
                                 </div>
                             </div>
 
                             <div className="sm:border-l sm:border-slate-200 sm:pl-4">
+                                <span className="text-[10px] font-black tracking-wider text-[#17524A] uppercase">
+                                    HARI ACARA AKTIF:
+                                </span>
+                                <div className="mt-1">
+                                    <select
+                                        value={activeDay}
+                                        onChange={(e) =>
+                                            handleDayChange(
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                        aria-label="Hari Acara Aktif"
+                                        className="w-full rounded-xl border-slate-300 bg-slate-50 py-1.5 pr-8 pl-3 text-xs font-black text-slate-800 shadow-2xs focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
+                                    >
+                                        {Object.entries(resolvedDayOptions).map(
+                                            ([dayNum, cfg]) => (
+                                                <option
+                                                    key={dayNum}
+                                                    value={Number(dayNum)}
+                                                >
+                                                    {cfg.name} &bull;{' '}
+                                                    {cfg.title}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="sm:border-l sm:border-slate-200 sm:pl-4">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-[#17524A]">
+                                    <span className="text-[10px] font-black tracking-wider text-[#17524A] uppercase">
                                         POS / GATE TUGAS ANDA:
                                     </span>
                                     {isAdministrator && (
                                         <button
                                             type="button"
-                                            onClick={() => setIsCustomPosModalOpen(true)}
-                                            className="inline-flex items-center gap-1 text-[10px] font-black text-[#17524A] hover:text-[#09767a] transition"
+                                            onClick={() =>
+                                                setIsCustomPosModalOpen(true)
+                                            }
+                                            className="inline-flex items-center gap-1 text-[10px] font-black text-[#17524A] transition hover:text-[#09767a]"
                                             title="Kelola / Tambah Pos Kustom (Khusus Admin)"
                                         >
                                             <Plus className="size-3" />
@@ -1553,22 +2004,34 @@ export default function UniversalVerifyPage({
                                         value={activeCheckpoint}
                                         onChange={(e) => {
                                             const val = e.target.value;
+
                                             if (val === '__add_custom__') {
                                                 setIsCustomPosModalOpen(true);
+
                                                 return;
                                             }
-                                            const foundCustom = customCheckpoints.find((c) => c.key === val);
+
+                                            const foundCustom =
+                                                customCheckpoints.find(
+                                                    (c) => c.key === val,
+                                                );
+
                                             const label =
                                                 foundCustom?.label ||
                                                 checkpointOptions?.[val] ||
                                                 DEFAULT_CHECKPOINTS[val] ||
-                                                e.target.options[e.target.selectedIndex].text;
+                                                e.target.options[
+                                                    e.target.selectedIndex
+                                                ].text;
                                             handleCheckpointChange(val, label);
                                         }}
-                                        className="rounded-xl border-slate-300 bg-slate-50 py-1.5 pr-8 pl-3 text-xs font-black text-slate-800 shadow-2xs focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
+                                        className="w-full rounded-xl border-slate-300 bg-slate-50 py-1.5 pr-8 pl-3 text-xs font-black text-slate-800 shadow-2xs focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
                                     >
                                         <optgroup label="Pos Resmi Agenda Acara">
-                                            {Object.entries({ ...DEFAULT_CHECKPOINTS, ...(checkpointOptions || {}) }).map(([key, label]) => (
+                                            {Object.entries({
+                                                ...DEFAULT_CHECKPOINTS,
+                                                ...(checkpointOptions || {}),
+                                            }).map(([key, label]) => (
                                                 <option key={key} value={key}>
                                                     {label}
                                                 </option>
@@ -1578,7 +2041,10 @@ export default function UniversalVerifyPage({
                                         {customCheckpoints.length > 0 && (
                                             <optgroup label="Pos Kustom Tersimpan">
                                                 {customCheckpoints.map((cp) => (
-                                                    <option key={cp.key} value={cp.key}>
+                                                    <option
+                                                        key={cp.key}
+                                                        value={cp.key}
+                                                    >
                                                         {cp.label}
                                                     </option>
                                                 ))}
@@ -1596,6 +2062,39 @@ export default function UniversalVerifyPage({
                         </div>
                     </div>
 
+                    {/* Prompt Check-In Manual ketika dibuka lewat GET/URL atau setelah ganti pos */}
+                    {isValid &&
+                        activeEntity &&
+                        activeCode &&
+                        !activeEntity.check_in_today && (
+                            <div className="mb-4 flex flex-col gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                                <div className="flex items-center gap-2.5">
+                                    <MapPin className="size-5 shrink-0 text-amber-600" />
+                                    <div>
+                                        <p className="font-black text-amber-950">
+                                            Belum tercatat hadir di{' '}
+                                            {activeCheckpointLabel} (Hari{' '}
+                                            {activeDay})
+                                        </p>
+                                        <p className="text-[11px] text-amber-800">
+                                            Klik tombol di samping atau tekan
+                                            Enter pada scanner untuk mencatat
+                                            kehadiran di pos ini.
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => scanAndCheckIn(activeCode)}
+                                    disabled={isProcessingAction}
+                                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#17524A] px-4 py-2 text-xs font-black text-white shadow transition hover:bg-[#13443d] disabled:opacity-60"
+                                >
+                                    <Check className="size-4 stroke-[3]" />
+                                    Catat Check-In Pos Ini
+                                </button>
+                            </div>
+                        )}
+
                     {/* Banner Auto Check-In Notification */}
                     {isFirstCheckIn && (
                         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-400 bg-emerald-100 px-4 py-3.5 text-sm font-black text-emerald-950 shadow-md">
@@ -1605,10 +2104,12 @@ export default function UniversalVerifyPage({
                                 </span>
                                 <div>
                                     <p className="text-sm font-black text-emerald-950">
-                                        {checkInMessage || `Auto Check-In Berhasil! Hadir di ${activeCheckpointLabel} (Hari ${activeDay}).`}
+                                        {checkInMessage ||
+                                            `Auto Check-In Berhasil! Hadir di ${activeCheckpointLabel} (Hari ${activeDay}).`}
                                     </p>
                                     <p className="text-xs font-semibold text-emerald-800">
-                                        Kehadiran entitas telah otomatis terekam dalam sistem log presensi harian acara.
+                                        Kehadiran entitas telah otomatis terekam
+                                        dalam sistem log presensi harian acara.
                                     </p>
                                 </div>
                             </div>
@@ -1616,9 +2117,9 @@ export default function UniversalVerifyPage({
                     )}
 
                     {/* Scanner Input Terminal (Optimized for USB Cashier Barcode Guns & Camera) */}
-                    <div className="mb-6 rounded-2xl bg-white p-3.5 shadow-xl shadow-slate-200/50 ring-2 ring-[#17524A]/20">
+                    <div className="mb-6 rounded-2xl bg-white p-3.5 shadow-xl ring-2 shadow-slate-200/50 ring-[#17524A]/20">
                         <div className="mb-2 flex items-center justify-between px-1">
-                            <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#17524A]">
+                            <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#17524A] uppercase">
                                 <QrCode className="size-4" />
                                 Kotak Scan Barcode / QR / Kode Akses
                             </span>
@@ -1644,7 +2145,7 @@ export default function UniversalVerifyPage({
                                         </>
                                     )}
                                 </button>
-                                <span className="hidden sm:inline-block rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                <span className="hidden rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 sm:inline-block">
                                     USB Scanner Ready
                                 </span>
                             </div>
@@ -1655,7 +2156,7 @@ export default function UniversalVerifyPage({
                             <div className="mb-3 overflow-hidden rounded-2xl border-2 border-emerald-500 bg-slate-950 p-2 text-center text-white">
                                 <div className="mb-2 flex items-center justify-between px-2 text-xs font-bold text-emerald-400">
                                     <span className="flex items-center gap-1.5">
-                                        <span className="size-2 rounded-full bg-emerald-400 animate-ping" />
+                                        <span className="size-2 animate-ping rounded-full bg-emerald-400" />
                                         Arahkan Kamera ke Barcode / QR Code
                                     </span>
                                     <button
@@ -1666,14 +2167,20 @@ export default function UniversalVerifyPage({
                                         <X className="size-4" />
                                     </button>
                                 </div>
-                                <div id={scannerContainerId} className="w-full overflow-hidden rounded-xl bg-black" />
+                                <div
+                                    id={scannerContainerId}
+                                    className="w-full overflow-hidden rounded-xl bg-black"
+                                />
                                 {scanCooldownCountdown > 0 ? (
                                     <div className="mt-2 rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-300">
-                                        ⚡ Barcode terdeteksi! Menunggu jeda ({scanCooldownCountdown}s) sebelum scan berikutnya...
+                                        ⚡ Barcode terdeteksi! Menunggu jeda (
+                                        {scanCooldownCountdown}s) sebelum scan
+                                        berikutnya...
                                     </div>
                                 ) : (
                                     <p className="mt-2 text-[11px] text-slate-400">
-                                        Sistem otomatis mendeteksi QR Code dan langsung mengarahkan ke kartu identitas.
+                                        Sistem otomatis mendeteksi QR Code dan
+                                        langsung mengarahkan ke kartu identitas.
                                     </p>
                                 )}
                             </div>
@@ -1685,14 +2192,19 @@ export default function UniversalVerifyPage({
                             </div>
                         )}
 
-                        <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <form
+                            onSubmit={handleSearch}
+                            className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                        >
                             <div className="relative flex-1">
                                 <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                                 <input
                                     ref={searchInputRef}
                                     type="text"
                                     value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onChange={(e) =>
+                                        setSearchQuery(e.target.value)
+                                    }
                                     placeholder="Arahkan barcode scanner kasir / ketik kode (OMQ-..., OFF-..., CREW-..., INV-...)"
                                     className="w-full rounded-xl border-slate-200 bg-slate-50 py-3 pr-4 pl-10 text-sm font-bold text-slate-800 placeholder-slate-400 transition focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
                                 />
@@ -1708,7 +2220,9 @@ export default function UniversalVerifyPage({
 
                         {/* Supported Persona Badges Indicator */}
                         <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-600">
-                            <span className="font-semibold text-slate-400">Auto-Detect:</span>
+                            <span className="font-semibold text-slate-400">
+                                Auto-Detect:
+                            </span>
                             <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-bold text-emerald-800">
                                 🟢 Peserta (OMQ)
                             </span>
@@ -1726,14 +2240,14 @@ export default function UniversalVerifyPage({
 
                     {/* Result Container: Check Persona */}
                     {isValid && activeEntity ? (
-                        <div className="overflow-hidden rounded-[28px] bg-white shadow-2xl shadow-slate-200/60 ring-1 ring-slate-200/80">
+                        <div className="overflow-hidden rounded-[28px] bg-white shadow-2xl ring-1 shadow-slate-200/60 ring-slate-200/80">
                             {/* =========================================================================
                                 1. PARTICIPANT PERSONA
                                ========================================================================= */}
                             {resolvedPersona === 'participant' && (
                                 <>
                                     <div className="bg-gradient-to-r from-[#134e45] via-[#17524A] to-[#258a7c] px-6 py-6 text-center text-white sm:px-8">
-                                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md ring-2 ring-white/30">
+                                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/30 backdrop-blur-md">
                                             <CheckCircle2 className="h-10 w-10 text-[#FFE600]" />
                                         </div>
                                         <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-xs font-black tracking-wide text-[#FFE600] uppercase">
@@ -1743,10 +2257,13 @@ export default function UniversalVerifyPage({
                                                 : 'KARTU PESERTA ASLI • PESERTA PENYISIHAN REGIONAL'}
                                         </div>
                                         <h2 className="mt-2 text-xl font-black tracking-wide uppercase sm:text-2xl">
-                                            {activeEntity.student?.full_name ?? '-'}
+                                            {activeEntity.student?.full_name ??
+                                                '-'}
                                         </h2>
                                         <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-emerald-100 sm:text-sm">
-                                            Peserta terdaftar sah dalam basis data OMATIQ dan diverifikasi untuk akses arena lomba.
+                                            Peserta terdaftar sah dalam basis
+                                            data OMATIQ dan diverifikasi untuk
+                                            akses arena lomba.
                                         </p>
                                     </div>
 
@@ -1755,12 +2272,23 @@ export default function UniversalVerifyPage({
                                         <div className="flex flex-col items-center gap-6 border-b border-slate-100 pb-6 text-center sm:flex-row sm:text-left">
                                             <div className="relative">
                                                 <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#17524A] bg-slate-100 shadow-md">
-                                                    {activeEntity.student?.photo_url ? (
-                                                        <img src={activeEntity.student.photo_url} alt="Foto" className="h-full w-full object-cover" />
+                                                    {activeEntity.student
+                                                        ?.photo_url ? (
+                                                        <img
+                                                            src={
+                                                                activeEntity
+                                                                    .student
+                                                                    .photo_url
+                                                            }
+                                                            alt="Foto"
+                                                            className="h-full w-full object-cover"
+                                                        />
                                                     ) : (
                                                         <div className="flex flex-col items-center text-slate-400">
                                                             <User className="h-10 w-10" />
-                                                            <span className="text-[10px] font-bold">FOTO</span>
+                                                            <span className="text-[10px] font-bold">
+                                                                FOTO
+                                                            </span>
                                                         </div>
                                                     )}
                                                 </div>
@@ -1769,33 +2297,57 @@ export default function UniversalVerifyPage({
                                                 <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                                                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-black text-[#17524A]">
                                                         <Trophy className="h-3.5 w-3.5 text-[#E5BE1E]" />
-                                                        {activeEntity.olimpiade?.name ?? 'OMATIQ'} ({activeEntity.olimpiade?.category ?? '-'})
+                                                        {activeEntity.olimpiade
+                                                            ?.name ??
+                                                            'OMATIQ'}{' '}
+                                                        (
+                                                        {activeEntity.olimpiade
+                                                            ?.category ?? '-'}
+                                                        )
                                                     </span>
-                                                    {activeEntity.student?.is_binaan && (
+                                                    {activeEntity.student
+                                                        ?.is_binaan && (
                                                         <span className="rounded-lg bg-teal-100 px-2 py-0.5 text-xs font-black text-teal-800">
                                                             Santri Binaan
                                                         </span>
                                                     )}
-                                                    {activeEntity.national?.is_verified && (
+                                                    {activeEntity.national
+                                                        ?.is_verified && (
                                                         <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-800">
                                                             Finalis Nasional
                                                         </span>
                                                     )}
                                                 </div>
                                                 <h3 className="mt-2 text-2xl font-black text-slate-900">
-                                                    {activeEntity.student?.full_name}
+                                                    {
+                                                        activeEntity.student
+                                                            ?.full_name
+                                                    }
                                                 </h3>
                                                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                                                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-extrabold text-slate-700">
-                                                        BIB: {activeEntity.registration_number}
+                                                        BIB:{' '}
+                                                        {
+                                                            activeEntity.registration_number
+                                                        }
                                                     </span>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleCopy(activeEntity.registration_number)}
+                                                        onClick={() =>
+                                                            handleCopy(
+                                                                activeEntity.registration_number,
+                                                            )
+                                                        }
                                                         className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
                                                     >
-                                                        {copied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                                                        {copied ? 'Tersalin' : 'Salin'}
+                                                        {copied ? (
+                                                            <Check className="size-3 text-emerald-600" />
+                                                        ) : (
+                                                            <Copy className="size-3" />
+                                                        )}
+                                                        {copied
+                                                            ? 'Tersalin'
+                                                            : 'Salin'}
                                                     </button>
                                                 </div>
                                             </div>
@@ -1809,9 +2361,18 @@ export default function UniversalVerifyPage({
                                                     Asal Sekolah & Kelas
                                                 </div>
                                                 <p className="mt-1 text-sm font-bold text-slate-800">
-                                                    {activeEntity.student?.school_name ?? '-'} (Kelas {activeEntity.student?.grade ?? '-'})
+                                                    {activeEntity.student
+                                                        ?.school_name ??
+                                                        '-'}{' '}
+                                                    (Kelas{' '}
+                                                    {activeEntity.student
+                                                        ?.grade ?? '-'}
+                                                    )
                                                 </p>
-                                                <p className="text-xs text-slate-500">{activeEntity.student?.school_level ?? '-'}</p>
+                                                <p className="text-xs text-slate-500">
+                                                    {activeEntity.student
+                                                        ?.school_level ?? '-'}
+                                                </p>
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
                                                 <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase">
@@ -1819,10 +2380,18 @@ export default function UniversalVerifyPage({
                                                     Wilayah / Cabang
                                                 </div>
                                                 <p className="mt-1 text-sm font-bold text-slate-800">
-                                                    {activeEntity.branch ?? activeEntity.student?.regency_name ?? '-'}
+                                                    {activeEntity.branch ??
+                                                        activeEntity.student
+                                                            ?.regency_name ??
+                                                        '-'}
                                                 </p>
                                                 {activeEntity.penyaluran_sanggar_name && (
-                                                    <p className="text-xs text-slate-500">Sanggar: {activeEntity.penyaluran_sanggar_name}</p>
+                                                    <p className="text-xs text-slate-500">
+                                                        Sanggar:{' '}
+                                                        {
+                                                            activeEntity.penyaluran_sanggar_name
+                                                        }
+                                                    </p>
                                                 )}
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
@@ -1831,7 +2400,8 @@ export default function UniversalVerifyPage({
                                                     Guru Pembimbing / Pendamping
                                                 </div>
                                                 <p className="mt-1 text-sm font-bold text-slate-800">
-                                                    {activeEntity.student?.mentor_name ?? '-'}
+                                                    {activeEntity.student
+                                                        ?.mentor_name ?? '-'}
                                                 </p>
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
@@ -1840,16 +2410,31 @@ export default function UniversalVerifyPage({
                                                     Atribut Peserta Nasional
                                                 </div>
                                                 <p className="mt-1 text-sm font-bold text-slate-800">
-                                                    Ukuran Kaos: {activeEntity.shirt_size || activeEntity.national?.shirt_size || '-'}
+                                                    Ukuran Kaos:{' '}
+                                                    {activeEntity.shirt_size ||
+                                                        activeEntity.national
+                                                            ?.shirt_size ||
+                                                        '-'}
                                                 </p>
-                                                <p className="text-xs text-emerald-700">Status: {activeEntity.status === 'verified' ? 'Terverifikasi Resmi' : activeEntity.status}</p>
+                                                <p className="text-xs text-emerald-700">
+                                                    Status:{' '}
+                                                    {activeEntity.status ===
+                                                    'verified'
+                                                        ? 'Terverifikasi Resmi'
+                                                        : activeEntity.status}
+                                                </p>
                                             </div>
                                         </div>
 
                                         {/* Presensi Kehadiran 4 Hari Acara */}
                                         <CheckInTimelineCard
-                                            timeline={activeEntity.check_in_timeline}
+                                            timeline={
+                                                activeEntity.check_in_timeline
+                                            }
                                             activeDay={activeDay}
+                                            activeCheckpointLabel={
+                                                activeCheckpointLabel
+                                            }
                                             isAdministrator={isAdministrator}
                                             onResetCheckIn={handleResetCheckIn}
                                             isProcessing={isProcessingAction}
@@ -1858,21 +2443,45 @@ export default function UniversalVerifyPage({
                                         {/* Logistik Serah Terima Pack & Kaos (Khusus Finalis Nasional) */}
                                         {activeEntity.is_national_qualified ? (
                                             <PackHandoverCard
-                                                persona="participant"
-                                                entityId={activeEntity.id}
-                                                entityName={activeEntity.student?.full_name || activeEntity.registration_number}
-                                                shirtSize={activeEntity.shirt_size || activeEntity.national?.shirt_size}
-                                                isReceived={Boolean(activeEntity.pack_is_received)}
-                                                receivedAt={activeEntity.pack_received_at}
-                                                isProcessing={isProcessingAction}
-                                                isAdministrator={isAdministrator}
-                                                onHandover={() => handleHandoverPack('participant', activeEntity.id)}
-                                                onReset={() => handleResetPack('participant', activeEntity.id)}
+                                                shirtSize={
+                                                    activeEntity.shirt_size ||
+                                                    activeEntity.national
+                                                        ?.shirt_size
+                                                }
+                                                isReceived={Boolean(
+                                                    activeEntity.pack_is_received,
+                                                )}
+                                                receivedAt={
+                                                    activeEntity.pack_received_at
+                                                }
+                                                isProcessing={
+                                                    isProcessingAction
+                                                }
+                                                isAdministrator={
+                                                    isAdministrator
+                                                }
+                                                onHandover={() =>
+                                                    handleHandoverPack(
+                                                        'participant',
+                                                        activeEntity.id,
+                                                    )
+                                                }
+                                                onReset={() =>
+                                                    handleResetPack(
+                                                        'participant',
+                                                        activeEntity.id,
+                                                    )
+                                                }
                                             />
                                         ) : (
-                                            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-500 flex items-center gap-3">
-                                                <Info className="h-4 w-4 text-slate-400 shrink-0" />
-                                                <span>Peserta babak penyisihan regional (bukan finalis nasional, alokasi event kit tidak tersedia).</span>
+                                            <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-500">
+                                                <Info className="h-4 w-4 shrink-0 text-slate-400" />
+                                                <span>
+                                                    Peserta babak penyisihan
+                                                    regional (bukan finalis
+                                                    nasional, alokasi event kit
+                                                    tidak tersedia).
+                                                </span>
                                             </div>
                                         )}
 
@@ -1881,11 +2490,23 @@ export default function UniversalVerifyPage({
                                            ========================================================================= */}
                                         {activeEntity.consumption && (
                                             <ConsumptionCard
-                                                consumption={activeEntity.consumption}
-                                                entityName={activeEntity.student?.full_name || activeEntity.name}
-                                                isAdministrator={isAdministrator}
-                                                isProcessing={isProcessingAction}
-                                                onRedeem={handleRedeemConsumption}
+                                                consumption={
+                                                    activeEntity.consumption
+                                                }
+                                                entityName={
+                                                    activeEntity.student
+                                                        ?.full_name ||
+                                                    activeEntity.name
+                                                }
+                                                isAdministrator={
+                                                    isAdministrator
+                                                }
+                                                isProcessing={
+                                                    isProcessingAction
+                                                }
+                                                onRedeem={
+                                                    handleRedeemConsumption
+                                                }
                                                 onReset={handleResetConsumption}
                                                 theme="emerald"
                                             />
@@ -1912,45 +2533,83 @@ export default function UniversalVerifyPage({
                             {resolvedPersona === 'chaperone' && (
                                 <>
                                     <div className="bg-gradient-to-r from-[#0f766e] via-[#115e59] to-[#134e4a] px-6 py-6 text-center text-white sm:px-8">
-                                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md ring-2 ring-white/30">
+                                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/30 backdrop-blur-md">
                                             <Users className="h-10 w-10 text-[#FFE600]" />
                                         </div>
                                         <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-xs font-black tracking-wide text-[#FFE600] uppercase">
                                             <UserCheck className="size-3.5" />
-                                            OFFICIAL PENDAMPING KONTINGEN NASIONAL
+                                            OFFICIAL PENDAMPING KONTINGEN
+                                            NASIONAL
                                         </div>
                                         <h2 className="mt-2 text-xl font-black tracking-wide uppercase sm:text-2xl">
                                             {activeEntity.name}
                                         </h2>
                                         <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-teal-100 sm:text-sm">
-                                            Official pendamping terverifikasi sah mewakili kontingen cabang <strong>{activeEntity.branch}</strong>.
+                                            Official pendamping terverifikasi
+                                            sah mewakili kontingen cabang{' '}
+                                            <strong>
+                                                {activeEntity.branch}
+                                            </strong>
+                                            .
                                         </p>
                                     </div>
 
                                     <div className="p-6 sm:p-8">
                                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">ID Pendamping</span>
-                                                <p className="mt-1 font-mono text-base font-extrabold text-teal-900">{activeEntity.formatted_id}</p>
-                                                {activeEntity.nik && <p className="text-[11px] text-slate-500">NIK: {activeEntity.nik}</p>}
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    ID Pendamping
+                                                </span>
+                                                <p className="mt-1 font-mono text-base font-extrabold text-teal-900">
+                                                    {activeEntity.formatted_id}
+                                                </p>
+                                                {activeEntity.nik && (
+                                                    <p className="text-[11px] text-slate-500">
+                                                        NIK: {activeEntity.nik}
+                                                    </p>
+                                                )}
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Kontingen Cabang</span>
-                                                <p className="mt-1 text-sm font-bold text-slate-800">{activeEntity.branch}</p>
-                                                {activeEntity.position && <p className="text-[11px] text-slate-500">Jabatan: {activeEntity.position}</p>}
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Kontingen Cabang
+                                                </span>
+                                                <p className="mt-1 text-sm font-bold text-slate-800">
+                                                    {activeEntity.branch}
+                                                </p>
+                                                {activeEntity.position && (
+                                                    <p className="text-[11px] text-slate-500">
+                                                        Jabatan:{' '}
+                                                        {activeEntity.position}
+                                                    </p>
+                                                )}
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Total Santri Dampingan</span>
-                                                <p className="mt-1 text-base font-extrabold text-[#17524A]">{activeEntity.participants_count} Finalis</p>
-                                                <p className="text-[11px] text-emerald-700">Status: {activeEntity.status === 'verified' ? 'Terverifikasi' : activeEntity.status}</p>
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Total Santri Dampingan
+                                                </span>
+                                                <p className="mt-1 text-base font-extrabold text-[#17524A]">
+                                                    {
+                                                        activeEntity.participants_count
+                                                    }{' '}
+                                                    Finalis
+                                                </p>
+                                                <p className="text-[11px] text-emerald-700">
+                                                    Status:{' '}
+                                                    {activeEntity.status ===
+                                                    'verified'
+                                                        ? 'Terverifikasi'
+                                                        : activeEntity.status}
+                                                </p>
                                             </div>
                                         </div>
 
                                         {/* Contact & Verification Info */}
                                         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Kontak Pendamping</span>
-                                                <div className="mt-1 text-xs text-slate-700 space-y-1">
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Kontak Pendamping
+                                                </span>
+                                                <div className="mt-1 space-y-1 text-xs text-slate-700">
                                                     {activeEntity.phone && (
                                                         <p className="flex items-center gap-1.5 font-bold">
                                                             <Phone className="size-3.5 text-[#17524A]" />
@@ -1966,16 +2625,33 @@ export default function UniversalVerifyPage({
                                                 </div>
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Verifikator Resmi</span>
-                                                <p className="mt-1 text-sm font-bold text-slate-800">{activeEntity.verifier_name || 'Admin Pusat OMATIQ'}</p>
-                                                {activeEntity.verified_at && <p className="text-[11px] text-slate-500">Diverifikasi: {activeEntity.verified_at}</p>}
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Verifikator Resmi
+                                                </span>
+                                                <p className="mt-1 text-sm font-bold text-slate-800">
+                                                    {activeEntity.verifier_name ||
+                                                        'Admin Pusat OMATIQ'}
+                                                </p>
+                                                {activeEntity.verified_at && (
+                                                    <p className="text-[11px] text-slate-500">
+                                                        Diverifikasi:{' '}
+                                                        {
+                                                            activeEntity.verified_at
+                                                        }
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
 
                                         {/* Presensi Kehadiran 4 Hari Acara (Pendamping) */}
                                         <CheckInTimelineCard
-                                            timeline={activeEntity.check_in_timeline}
+                                            timeline={
+                                                activeEntity.check_in_timeline
+                                            }
                                             activeDay={activeDay}
+                                            activeCheckpointLabel={
+                                                activeCheckpointLabel
+                                            }
                                             isAdministrator={isAdministrator}
                                             onResetCheckIn={handleResetCheckIn}
                                             isProcessing={isProcessingAction}
@@ -1983,16 +2659,27 @@ export default function UniversalVerifyPage({
 
                                         {/* Logistik Serah Terima Pack & Kaos Pendamping */}
                                         <PackHandoverCard
-                                            persona="chaperone"
-                                            entityId={activeEntity.id}
-                                            entityName={activeEntity.name}
                                             shirtSize={activeEntity.shirt_size}
-                                            isReceived={Boolean(activeEntity.pack_is_received)}
-                                            receivedAt={activeEntity.pack_received_at}
+                                            isReceived={Boolean(
+                                                activeEntity.pack_is_received,
+                                            )}
+                                            receivedAt={
+                                                activeEntity.pack_received_at
+                                            }
                                             isProcessing={isProcessingAction}
                                             isAdministrator={isAdministrator}
-                                            onHandover={() => handleHandoverPack('chaperone', activeEntity.id)}
-                                            onReset={() => handleResetPack('chaperone', activeEntity.id)}
+                                            onHandover={() =>
+                                                handleHandoverPack(
+                                                    'chaperone',
+                                                    activeEntity.id,
+                                                )
+                                            }
+                                            onReset={() =>
+                                                handleResetPack(
+                                                    'chaperone',
+                                                    activeEntity.id,
+                                                )
+                                            }
                                         />
 
                                         {/* =========================================================================
@@ -2000,54 +2687,93 @@ export default function UniversalVerifyPage({
                                            ========================================================================= */}
                                         {activeEntity.consumption && (
                                             <ConsumptionCard
-                                                consumption={activeEntity.consumption}
+                                                consumption={
+                                                    activeEntity.consumption
+                                                }
                                                 entityName={activeEntity.name}
-                                                isAdministrator={isAdministrator}
-                                                isProcessing={isProcessingAction}
-                                                onRedeem={handleRedeemConsumption}
+                                                isAdministrator={
+                                                    isAdministrator
+                                                }
+                                                isProcessing={
+                                                    isProcessingAction
+                                                }
+                                                onRedeem={
+                                                    handleRedeemConsumption
+                                                }
                                                 onReset={handleResetConsumption}
                                                 theme="teal"
                                             />
                                         )}
 
                                         {/* FITUR KOLEKTIF: Ambilkan Konsumsi Santri Binaan oleh Pendamping */}
-                                        {activeEntity.participants && activeEntity.participants.length > 0 && (
-                                            <ChaperoneStudentsMealCard
-                                                chaperoneId={activeEntity.id}
-                                                chaperoneName={activeEntity.name}
-                                                participants={activeEntity.participants}
-                                                chaperoneConsumption={activeEntity.consumption}
-                                                isProcessing={isProcessingAction}
-                                                onRedeemBatch={handleRedeemChaperoneStudents}
-                                            />
-                                        )}
+                                        {activeEntity.participants &&
+                                            activeEntity.participants.length >
+                                                0 && (
+                                                <ChaperoneStudentsMealCard
+                                                    participants={
+                                                        activeEntity.participants
+                                                    }
+                                                    chaperoneConsumption={
+                                                        activeEntity.consumption
+                                                    }
+                                                    isProcessing={
+                                                        isProcessingAction
+                                                    }
+                                                    onRedeemBatch={
+                                                        handleRedeemChaperoneStudents
+                                                    }
+                                                />
+                                            )}
 
                                         {/* Accompanied Participants */}
-                                        {activeEntity.participants?.length > 0 && (
+                                        {activeEntity.participants?.length >
+                                            0 && (
                                             <div className="mt-6">
-                                                <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                                    Rombongan Peserta yang Didampingi:
+                                                <h4 className="text-xs font-bold tracking-wide text-slate-500 uppercase">
+                                                    Rombongan Peserta yang
+                                                    Didampingi:
                                                 </h4>
                                                 <div className="mt-3 divide-y divide-slate-100 rounded-2xl border border-slate-200">
-                                                    {activeEntity.participants.map((p: any) => (
-                                                        <div key={p.id} className="flex items-center justify-between p-3.5 text-xs">
-                                                            <div>
-                                                                <p className="font-bold text-slate-900">{p.name}</p>
-                                                                <p className="text-slate-500">{p.olimpiade_name} &bull; {p.school_name}</p>
-                                                            </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setSearchQuery(p.registration_number);
-                                                                    navigateToCode(p.registration_number);
-                                                                }}
-                                                                className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-700 hover:bg-slate-200"
+                                                    {activeEntity.participants.map(
+                                                        (p: any) => (
+                                                            <div
+                                                                key={p.id}
+                                                                className="flex items-center justify-between p-3.5 text-xs"
                                                             >
-                                                                {p.registration_number}
-                                                                <ExternalLink className="size-3" />
-                                                            </button>
-                                                        </div>
-                                                    ))}
+                                                                <div>
+                                                                    <p className="font-bold text-slate-900">
+                                                                        {p.name}
+                                                                    </p>
+                                                                    <p className="text-slate-500">
+                                                                        {
+                                                                            p.olimpiade_name
+                                                                        }{' '}
+                                                                        &bull;{' '}
+                                                                        {
+                                                                            p.school_name
+                                                                        }
+                                                                    </p>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setSearchQuery(
+                                                                            p.registration_number,
+                                                                        );
+                                                                        navigateViewOnly(
+                                                                            p.registration_number,
+                                                                        );
+                                                                    }}
+                                                                    className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-700 hover:bg-slate-200"
+                                                                >
+                                                                    {
+                                                                        p.registration_number
+                                                                    }
+                                                                    <ExternalLink className="size-3" />
+                                                                </button>
+                                                            </div>
+                                                        ),
+                                                    )}
                                                 </div>
                                             </div>
                                         )}
@@ -2060,7 +2786,8 @@ export default function UniversalVerifyPage({
                                                 className="inline-flex items-center gap-2 rounded-xl bg-[#7a6400] px-5 py-2.5 text-xs font-black text-white shadow hover:bg-[#685500]"
                                             >
                                                 <Printer className="size-4 text-[#FFE600]" />
-                                                Buka Kartu Tanda Pengenal Pendamping
+                                                Buka Kartu Tanda Pengenal
+                                                Pendamping
                                             </a>
                                         </div>
                                     </div>
@@ -2073,18 +2800,26 @@ export default function UniversalVerifyPage({
                             {resolvedPersona === 'committee' && (
                                 <>
                                     <div className="bg-gradient-to-r from-[#09767a] via-[#0f766e] to-[#134e4a] px-6 py-6 text-center text-white sm:px-8">
-                                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md ring-2 ring-white/30">
+                                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/30 backdrop-blur-md">
                                             <BadgeCheck className="h-10 w-10 text-[#FFE600]" />
                                         </div>
                                         <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-xs font-black tracking-wide text-[#FFE600] uppercase">
                                             <ShieldCheck className="size-3.5" />
-                                            CREW ACCESS &bull; PANITIA PELAKSANA OMATIQ
+                                            CREW ACCESS &bull; PANITIA PELAKSANA
+                                            OMATIQ
                                         </div>
                                         <h2 className="mt-2 text-xl font-black tracking-wide uppercase sm:text-2xl">
                                             {activeEntity.name}
                                         </h2>
                                         <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-teal-100 sm:text-sm">
-                                            Divisi <strong>{activeEntity.division}</strong> &bull; Zona Akses: <strong>{activeEntity.access_zone}</strong>
+                                            Divisi{' '}
+                                            <strong>
+                                                {activeEntity.division}
+                                            </strong>{' '}
+                                            &bull; Zona Akses:{' '}
+                                            <strong>
+                                                {activeEntity.access_zone}
+                                            </strong>
                                         </p>
                                         {activeEntity.checked_in_at && (
                                             <div
@@ -2107,16 +2842,28 @@ export default function UniversalVerifyPage({
                                     <div className="p-6 sm:p-8">
                                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Kode Panitia</span>
-                                                <p className="mt-1 font-mono text-base font-extrabold text-[#09767a]">{activeEntity.code}</p>
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Kode Panitia
+                                                </span>
+                                                <p className="mt-1 font-mono text-base font-extrabold text-[#09767a]">
+                                                    {activeEntity.code}
+                                                </p>
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Jabatan / Role</span>
-                                                <p className="mt-1 text-sm font-bold text-slate-800">{activeEntity.position}</p>
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Jabatan / Role
+                                                </span>
+                                                <p className="mt-1 text-sm font-bold text-slate-800">
+                                                    {activeEntity.position}
+                                                </p>
                                             </div>
                                             <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Status Keaktifan</span>
-                                                <p className="mt-1 text-sm font-bold text-emerald-700">Aktif & Terdaftar</p>
+                                                <span className="text-xs font-bold text-slate-500 uppercase">
+                                                    Status Keaktifan
+                                                </span>
+                                                <p className="mt-1 text-sm font-bold text-emerald-700">
+                                                    Aktif & Terdaftar
+                                                </p>
                                             </div>
                                         </div>
 
@@ -2127,70 +2874,112 @@ export default function UniversalVerifyPage({
                                                     <MapPin className="size-5" />
                                                 </div>
                                                 <div>
-                                                    <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
-                                                        LOKASI PENUGASAN RESMI HARI INI (HARI {activeDay}):
+                                                    <span className="text-[10px] font-black tracking-wider text-indigo-700 uppercase">
+                                                        LOKASI PENUGASAN RESMI
+                                                        HARI INI (HARI{' '}
+                                                        {activeDay}):
                                                     </span>
-                                                    <p className="text-sm sm:text-base font-black text-indigo-950">
-                                                        {activeEntity.duty_today || activeEntity.access_zone || 'All Access'}
+                                                    <p className="text-sm font-black text-indigo-950 sm:text-base">
+                                                        {activeEntity.duty_today ||
+                                                            activeEntity.access_zone ||
+                                                            'All Access'}
                                                     </p>
                                                 </div>
                                             </div>
                                         </div>
 
                                         {/* Jadwal Penugasan 4 Hari Acara Panitia */}
-                                        <div className="mt-4 rounded-2xl border border-indigo-200 bg-white p-4 shadow-xs text-left">
-                                            <div className="flex items-center justify-between mb-3">
+                                        <div className="mt-4 rounded-2xl border border-indigo-200 bg-white p-4 text-left shadow-xs">
+                                            <div className="mb-3 flex items-center justify-between">
                                                 <div className="flex items-center gap-2">
                                                     <CalendarDays className="size-4 text-indigo-600" />
                                                     <span className="text-xs font-bold text-slate-800">
-                                                        Jadwal Penugasan 4 Hari Panitia
+                                                        Jadwal Penugasan 4 Hari
+                                                        Panitia
                                                     </span>
                                                 </div>
-                                                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+                                                <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                                                     Sesi Aktif: Hari {activeDay}
                                                 </span>
                                             </div>
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                                                 {[
-                                                    { num: 1, title: 'Kedatangan & Penginapan', badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
-                                                    { num: 2, title: 'Venue Perlombaan (Penyisihan)', badgeColor: 'bg-blue-100 text-blue-800 border-blue-300' },
-                                                    { num: 3, title: 'Venue Perlombaan (Babak Final)', badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
-                                                    { num: 4, title: 'Study Tour & Jamuan Ramah Tamah', badgeColor: 'bg-amber-100 text-amber-800 border-amber-300' },
+                                                    {
+                                                        num: 1,
+                                                        title: 'Kedatangan & Penginapan',
+                                                        badgeColor:
+                                                            'bg-emerald-100 text-emerald-800 border-emerald-300',
+                                                    },
+                                                    {
+                                                        num: 2,
+                                                        title: 'Venue Perlombaan (Penyisihan)',
+                                                        badgeColor:
+                                                            'bg-blue-100 text-blue-800 border-blue-300',
+                                                    },
+                                                    {
+                                                        num: 3,
+                                                        title: 'Venue Perlombaan (Babak Final)',
+                                                        badgeColor:
+                                                            'bg-indigo-100 text-indigo-800 border-indigo-300',
+                                                    },
+                                                    {
+                                                        num: 4,
+                                                        title: 'Study Tour & Jamuan Ramah Tamah',
+                                                        badgeColor:
+                                                            'bg-amber-100 text-amber-800 border-amber-300',
+                                                    },
                                                 ].map((d) => {
-                                                    const daily = activeEntity.daily_duties;
+                                                    const daily =
+                                                        activeEntity.daily_duties;
                                                     let duty = '';
+
                                                     if (daily) {
-                                                        duty = daily[`day_${d.num}`] || daily[d.num] || daily[String(d.num)] || '';
+                                                        duty =
+                                                            daily[
+                                                                `day_${d.num}`
+                                                            ] ||
+                                                            daily[d.num] ||
+                                                            daily[
+                                                                String(d.num)
+                                                            ] ||
+                                                            '';
                                                     }
+
                                                     if (!duty) {
-                                                        duty = activeEntity.access_zone || `${activeEntity.division} - ${activeEntity.position || 'Panitia Pelaksana'}`;
+                                                        duty =
+                                                            activeEntity.access_zone ||
+                                                            `${activeEntity.division} - ${activeEntity.position || 'Panitia Pelaksana'}`;
                                                     }
-                                                    const isToday = d.num === activeDay;
+
+                                                    const isToday =
+                                                        d.num === activeDay;
 
                                                     return (
                                                         <div
                                                             key={d.num}
                                                             className={`rounded-xl border p-2.5 transition ${
                                                                 isToday
-                                                                    ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-300/60 shadow-2xs'
-                                                                    : 'bg-slate-50/70 border-slate-200'
+                                                                    ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs ring-2 ring-indigo-300/60'
+                                                                    : 'border-slate-200 bg-slate-50/70'
                                                             }`}
                                                         >
-                                                            <div className="flex items-center justify-between gap-1 mb-1">
-                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border ${d.badgeColor}`}>
+                                                            <div className="mb-1 flex items-center justify-between gap-1">
+                                                                <span
+                                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase ${d.badgeColor}`}
+                                                                >
                                                                     HARI {d.num}
                                                                 </span>
                                                                 {isToday && (
-                                                                    <span className="text-[9px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded">
+                                                                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-indigo-700 uppercase">
                                                                         Hari Ini
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <p className="text-xs font-bold text-slate-800 line-clamp-1">
+                                                            <p className="line-clamp-1 text-xs font-bold text-slate-800">
                                                                 {duty}
                                                             </p>
-                                                            <p className="text-[10px] text-slate-400 truncate">
+                                                            <p className="truncate text-[10px] text-slate-400">
                                                                 {d.title}
                                                             </p>
                                                         </div>
@@ -2201,8 +2990,13 @@ export default function UniversalVerifyPage({
 
                                         {/* Presensi Kehadiran 4 Hari Panitia */}
                                         <CheckInTimelineCard
-                                            timeline={activeEntity.check_in_timeline}
+                                            timeline={
+                                                activeEntity.check_in_timeline
+                                            }
                                             activeDay={activeDay}
+                                            activeCheckpointLabel={
+                                                activeCheckpointLabel
+                                            }
                                             isAdministrator={isAdministrator}
                                             onResetCheckIn={handleResetCheckIn}
                                             isProcessing={isProcessingAction}
@@ -2210,7 +3004,9 @@ export default function UniversalVerifyPage({
 
                                         {activeEntity.duty_description && (
                                             <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
-                                                <span className="font-bold text-slate-900">Uraian Tugas Umum: </span>
+                                                <span className="font-bold text-slate-900">
+                                                    Uraian Tugas Umum:{' '}
+                                                </span>
                                                 {activeEntity.duty_description}
                                             </div>
                                         )}
@@ -2223,7 +3019,8 @@ export default function UniversalVerifyPage({
                                                 className="inline-flex items-center gap-2 rounded-xl bg-[#09767a] px-5 py-2.5 text-xs font-black text-white shadow hover:bg-[#075e61]"
                                             >
                                                 <Printer className="size-4 text-[#FFE600]" />
-                                                Buka Kartu Tanda Pengenal Panitia
+                                                Buka Kartu Tanda Pengenal
+                                                Panitia
                                             </a>
                                         </div>
                                     </div>
@@ -2233,121 +3030,160 @@ export default function UniversalVerifyPage({
                             {/* =========================================================================
                                 4. GUEST PERSONA (VIP vs NON-VIP)
                                ========================================================================= */}
-                            {resolvedPersona === 'guest' && (() => {
-                                const isGuestVip = ['VIP', 'VVIP'].includes(String(activeEntity.category).toUpperCase());
+                            {resolvedPersona === 'guest' &&
+                                (() => {
+                                    const isGuestVip = ['VIP', 'VVIP'].includes(
+                                        String(
+                                            activeEntity.category,
+                                        ).toUpperCase(),
+                                    );
 
-                                return (
-                                    <>
-                                        <div
-                                            className={
-                                                isGuestVip
-                                                    ? 'bg-gradient-to-r from-[#18181b] via-[#27272a] to-[#3f3f46] px-6 py-6 text-center text-white sm:px-8'
-                                                    : 'bg-gradient-to-r from-[#134e45] via-[#17524A] to-[#1e6b60] px-6 py-6 text-center text-white sm:px-8'
-                                            }
-                                        >
-                                            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md ring-2 ring-white/30">
-                                                {isGuestVip ? (
-                                                    <Crown className="h-10 w-10 text-[#FFE600]" />
-                                                ) : (
-                                                    <Users className="h-10 w-10 text-emerald-200" />
-                                                )}
-                                            </div>
-                                            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-xs font-black tracking-wide text-white uppercase">
-                                                {isGuestVip ? (
-                                                    <>
-                                                        <Sparkles className="size-3.5 text-[#FFE600]" />
-                                                        <span className="text-[#FFE600]">TAMU KEHORMATAN VIP</span>
-                                                    </>
-                                                ) : (
-                                                    <span>TAMU UNDANGAN &bull; NON-VIP</span>
-                                                )}
-                                            </div>
-                                            <h2 className="mt-2 text-xl font-black tracking-wide uppercase sm:text-2xl">
-                                                {activeEntity.name}
-                                            </h2>
-                                            <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-amber-100 sm:text-sm">
-                                                {activeEntity.institution} &bull; {activeEntity.position}
-                                            </p>
-                                            {activeEntity.checked_in_at && (
-                                                <div
-                                                    className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
-                                                        activeEntity.is_checked_in_today
-                                                            ? isGuestVip
-                                                                ? 'bg-amber-500/30 text-amber-200'
-                                                                : 'bg-emerald-500/30 text-emerald-200'
-                                                            : 'bg-slate-500/30 text-slate-300'
-                                                    }`}
-                                                >
-                                                    <Clock className="size-3.5" />
-                                                    {isFirstCheckIn
-                                                        ? `Kedatangan Hari Ini Tercatat (${activeEntity.checked_in_time || activeEntity.checked_in_at})`
-                                                        : activeEntity.is_checked_in_today
-                                                          ? `Telah Hadir Hari Ini (${activeEntity.checked_in_time || activeEntity.checked_in_at})`
-                                                          : `Check-in Terakhir: ${activeEntity.checked_in_at}`}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div className="p-6 sm:p-8">
-                                            {/* Seating / Table Allocation */}
+                                    return (
+                                        <>
                                             <div
-                                                className={`mb-6 rounded-2xl border-2 p-4 text-center ${
+                                                className={
                                                     isGuestVip
-                                                        ? 'border-amber-300 bg-amber-50/70 text-amber-950'
-                                                        : 'border-emerald-200 bg-emerald-50/60 text-emerald-950'
-                                                }`}
+                                                        ? 'bg-gradient-to-r from-[#18181b] via-[#27272a] to-[#3f3f46] px-6 py-6 text-center text-white sm:px-8'
+                                                        : 'bg-gradient-to-r from-[#134e45] via-[#17524A] to-[#1e6b60] px-6 py-6 text-center text-white sm:px-8'
+                                                }
                                             >
-                                                <span
-                                                    className={`text-xs font-bold uppercase tracking-wider ${
-                                                        isGuestVip ? 'text-amber-900' : 'text-emerald-800'
-                                                    }`}
-                                                >
-                                                    Kapasitas Undangan
-                                                </span>
-                                                <p className="mt-1 text-2xl font-black sm:text-3xl">
-                                                    {activeEntity.seat_count} Orang
-                                                </p>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                                <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                    <span className="text-xs font-bold text-slate-500 uppercase">Kode Undangan</span>
-                                                    <p className="mt-1 font-mono text-base font-extrabold text-slate-900">{activeEntity.code}</p>
+                                                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/30 backdrop-blur-md">
+                                                    {isGuestVip ? (
+                                                        <Crown className="h-10 w-10 text-[#FFE600]" />
+                                                    ) : (
+                                                        <Users className="h-10 w-10 text-emerald-200" />
+                                                    )}
                                                 </div>
-                                                <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                                                    <span className="text-xs font-bold text-slate-500 uppercase">Kategori Tamu</span>
-                                                    <p
-                                                        className={`mt-1 text-sm font-bold ${
-                                                            isGuestVip ? 'text-amber-700' : 'text-emerald-700'
+                                                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-xs font-black tracking-wide text-white uppercase">
+                                                    {isGuestVip ? (
+                                                        <>
+                                                            <Sparkles className="size-3.5 text-[#FFE600]" />
+                                                            <span className="text-[#FFE600]">
+                                                                TAMU KEHORMATAN
+                                                                VIP
+                                                            </span>
+                                                        </>
+                                                    ) : (
+                                                        <span>
+                                                            TAMU UNDANGAN &bull;
+                                                            NON-VIP
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <h2 className="mt-2 text-xl font-black tracking-wide uppercase sm:text-2xl">
+                                                    {activeEntity.name}
+                                                </h2>
+                                                <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-amber-100 sm:text-sm">
+                                                    {activeEntity.institution}{' '}
+                                                    &bull;{' '}
+                                                    {activeEntity.position}
+                                                </p>
+                                                {activeEntity.checked_in_at && (
+                                                    <div
+                                                        className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
+                                                            activeEntity.is_checked_in_today
+                                                                ? isGuestVip
+                                                                    ? 'bg-amber-500/30 text-amber-200'
+                                                                    : 'bg-emerald-500/30 text-emerald-200'
+                                                                : 'bg-slate-500/30 text-slate-300'
                                                         }`}
                                                     >
-                                                        {isGuestVip ? 'VIP (Tamu Kehormatan)' : 'Non-VIP (Tamu Biasa)'}
-                                                    </p>
-                                                </div>
+                                                        <Clock className="size-3.5" />
+                                                        {isFirstCheckIn
+                                                            ? `Kedatangan Hari Ini Tercatat (${activeEntity.checked_in_time || activeEntity.checked_in_at})`
+                                                            : activeEntity.is_checked_in_today
+                                                              ? `Telah Hadir Hari Ini (${activeEntity.checked_in_time || activeEntity.checked_in_at})`
+                                                              : `Check-in Terakhir: ${activeEntity.checked_in_at}`}
+                                                    </div>
+                                                )}
                                             </div>
 
-                                            {/* Reset Check-in Button for Admin */}
-                                            {isAdministrator && activeEntity.checked_in_at && (
-                                                <div className="mt-6 flex justify-center border-t border-slate-100 pt-4">
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleResetGuestCheckIn}
-                                                        disabled={isProcessingAction}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition"
+                                            <div className="p-6 sm:p-8">
+                                                {/* Seating / Table Allocation */}
+                                                <div
+                                                    className={`mb-6 rounded-2xl border-2 p-4 text-center ${
+                                                        isGuestVip
+                                                            ? 'border-amber-300 bg-amber-50/70 text-amber-950'
+                                                            : 'border-emerald-200 bg-emerald-50/60 text-emerald-950'
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className={`text-xs font-bold tracking-wider uppercase ${
+                                                            isGuestVip
+                                                                ? 'text-amber-900'
+                                                                : 'text-emerald-800'
+                                                        }`}
                                                     >
-                                                        <RotateCcw className="size-4" />
-                                                        Reset Kehadiran Tamu VIP Hari Ini (Admin)
-                                                    </button>
+                                                        Kapasitas Undangan
+                                                    </span>
+                                                    <p className="mt-1 text-2xl font-black sm:text-3xl">
+                                                        {
+                                                            activeEntity.seat_count
+                                                        }{' '}
+                                                        Orang
+                                                    </p>
                                                 </div>
-                                            )}
-                                        </div>
-                                    </>
-                                );
-                            })()}
+
+                                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                                    <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+                                                        <span className="text-xs font-bold text-slate-500 uppercase">
+                                                            Kode Undangan
+                                                        </span>
+                                                        <p className="mt-1 font-mono text-base font-extrabold text-slate-900">
+                                                            {activeEntity.code}
+                                                        </p>
+                                                    </div>
+                                                    <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+                                                        <span className="text-xs font-bold text-slate-500 uppercase">
+                                                            Kategori Tamu
+                                                        </span>
+                                                        <p
+                                                            className={`mt-1 text-sm font-bold ${
+                                                                isGuestVip
+                                                                    ? 'text-amber-700'
+                                                                    : 'text-emerald-700'
+                                                            }`}
+                                                        >
+                                                            {isGuestVip
+                                                                ? 'VIP (Tamu Kehormatan)'
+                                                                : 'Non-VIP (Tamu Biasa)'}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Reset Check-in Button for Admin */}
+                                                {isAdministrator &&
+                                                    activeEntity.checked_in_at && (
+                                                        <div className="mt-6 flex justify-center border-t border-slate-100 pt-4">
+                                                            <button
+                                                                type="button"
+                                                                onClick={
+                                                                    handleResetGuestCheckIn
+                                                                }
+                                                                disabled={
+                                                                    isProcessingAction
+                                                                }
+                                                                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                                                            >
+                                                                <RotateCcw className="size-4" />
+                                                                Reset Kehadiran
+                                                                Tamu VIP Hari
+                                                                Ini (Admin)
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                            </div>
+                                        </>
+                                    );
+                                })()}
 
                             {/* Trust Footer */}
                             <div className="border-t border-slate-100 bg-slate-50/80 px-6 py-4 text-center text-xs text-slate-500">
-                                <span className="font-bold text-[#17524A]">🔒 Verifikasi Terpadu Venue OMATIQ</span> &bull; Terhubung secara live ke basis data event.
+                                <span className="font-bold text-[#17524A]">
+                                    🔒 Verifikasi Terpadu Venue OMATIQ
+                                </span>{' '}
+                                &bull; Terhubung secara live ke basis data
+                                event.
                             </div>
                         </div>
                     ) : (
@@ -2362,7 +3198,13 @@ export default function UniversalVerifyPage({
                                         Data Barcode Tidak Ditemukan
                                     </h2>
                                     <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-600">
-                                        Kode <span className="font-mono font-bold text-rose-600">"{activeCode}"</span> tidak terdaftar sebagai Peserta, Pendamping, Panitia, maupun Tamu Undangan di sistem OMATIQ.
+                                        Kode{' '}
+                                        <span className="font-mono font-bold text-rose-600">
+                                            "{activeCode}"
+                                        </span>{' '}
+                                        tidak terdaftar sebagai Peserta,
+                                        Pendamping, Panitia, maupun Tamu
+                                        Undangan di sistem OMATIQ.
                                     </p>
                                     <div className="mt-6 flex justify-center">
                                         <button
@@ -2386,11 +3228,15 @@ export default function UniversalVerifyPage({
                                         Terminal Siap Pindai Lanyard Pass
                                     </h2>
                                     <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-600">
-                                        Arahkan alat scanner USB atau gunakan kamera bawaan ke barcode 1D atau QR Code pada lanyard pass untuk verifikasi instan.
+                                        Arahkan alat scanner USB atau gunakan
+                                        kamera bawaan ke barcode 1D atau QR Code
+                                        pada lanyard pass untuk verifikasi
+                                        instan.
                                     </p>
-                                    <div className="mt-6 inline-flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-500 border border-slate-200">
-                                        <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" />
-                                        Input auto-focus siap menerima input terus menerus
+                                    <div className="mt-6 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-500">
+                                        <span className="flex size-2 animate-pulse rounded-full bg-emerald-500" />
+                                        Input auto-focus siap menerima input
+                                        terus menerus
                                     </div>
                                 </>
                             )}
@@ -2401,52 +3247,74 @@ export default function UniversalVerifyPage({
 
             {/* Sticky Bottom Action Bar for Mobile & Fast Verification */}
             {activeEntity?.consumption && (
-                <div className="fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-8px_30px_rgba(0,0,0,0.15)] px-4 py-3 sm:py-3.5">
-                    <div className="mx-auto flex max-w-3xl flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4">
+                <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200/90 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.15)] backdrop-blur-md sm:py-3.5">
+                    <div className="mx-auto flex max-w-3xl flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-4">
                         {/* Summary Identitas & Sisa Kuota */}
-                        <div className="flex items-center justify-between sm:justify-start gap-2.5 min-w-0">
-                            <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex min-w-0 items-center justify-between gap-2.5 sm:justify-start">
+                            <div className="flex min-w-0 items-center gap-2.5">
                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#17524A] ring-1 ring-emerald-200">
                                     <Utensils className="h-5 w-5" />
                                 </div>
                                 <div className="min-w-0">
-                                    <p className="truncate text-xs sm:text-sm font-black text-slate-900">
-                                        {activeEntity.student?.full_name || activeEntity.name}
+                                    <p className="truncate text-xs font-black text-slate-900 sm:text-sm">
+                                        {activeEntity.student?.full_name ||
+                                            activeEntity.name}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
-                                        {resolvedPersona === 'participant' ? 'Peserta' : 'Pendamping'} &bull; Sisa:{' '}
-                                        <strong className="text-emerald-700 font-extrabold">{activeEntity.consumption.remaining}</strong>{' '}
-                                        dari {activeEntity.consumption.max} Porsi
+                                        {resolvedPersona === 'participant'
+                                            ? 'Peserta'
+                                            : 'Pendamping'}{' '}
+                                        &bull; Sisa:{' '}
+                                        <strong className="font-extrabold text-emerald-700">
+                                            {activeEntity.consumption.remaining}
+                                        </strong>{' '}
+                                        dari {activeEntity.consumption.max}{' '}
+                                        Porsi
                                     </p>
                                 </div>
                             </div>
 
-                            <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-700 sm:hidden border border-slate-200">
+                            <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-700 sm:hidden">
                                 {activeEntity.consumption.count}/3 Selesai
                             </span>
                         </div>
 
                         {/* Sticky Action Button */}
-                        <div className="shrink-0 flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                             {activeEntity.consumption.can_redeem ? (
                                 <button
                                     type="button"
-                                    onClick={() => handleRedeemConsumption(false)}
+                                    onClick={() =>
+                                        handleRedeemConsumption(false)
+                                    }
                                     disabled={isProcessingAction}
-                                    className="flex w-full sm:w-auto h-12 sm:h-13 items-center justify-center gap-2.5 rounded-2xl bg-[#17524A] px-5 sm:px-8 text-center font-black text-white shadow-lg shadow-[#17524A]/25 transition hover:bg-[#12423b] active:scale-95 disabled:opacity-70 disabled:cursor-wait"
+                                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl bg-[#17524A] px-5 text-center font-black text-white shadow-lg shadow-[#17524A]/25 transition hover:bg-[#12423b] active:scale-95 disabled:cursor-wait disabled:opacity-70 sm:h-13 sm:w-auto sm:px-8"
                                 >
                                     <Utensils className="h-4 w-4 text-[#FFE600]" />
-                                    <span className="text-xs sm:text-sm uppercase tracking-wide">
-                                        Ambil Porsi Ke-{activeEntity.consumption.next_session || (activeEntity.consumption.count + 1)} (-1 Porsi)
+                                    <span className="text-xs tracking-wide uppercase sm:text-sm">
+                                        Ambil Porsi Ke-
+                                        {activeEntity.consumption
+                                            .next_session ||
+                                            activeEntity.consumption.count +
+                                                1}{' '}
+                                        (-1 Porsi)
                                     </span>
                                 </button>
-                            ) : activeEntity.consumption.reason === 'cooldown' ? (
-                                <div className="flex w-full sm:w-auto h-11 sm:h-12 items-center justify-center gap-2 rounded-2xl bg-amber-100 px-4 sm:px-6 font-bold text-amber-900 border border-amber-300 text-xs sm:text-sm shadow-xs">
+                            ) : activeEntity.consumption.reason ===
+                              'cooldown' ? (
+                                <div className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-100 px-4 text-xs font-bold text-amber-900 shadow-xs sm:h-12 sm:w-auto sm:px-6 sm:text-sm">
                                     <Clock className="h-4 w-4 shrink-0 text-amber-700" />
-                                    <span>⏳ Jeda Sesi (Tersedia {activeEntity.consumption.next_available_time} WIB)</span>
+                                    <span>
+                                        ⏳ Jeda Sesi (Tersedia{' '}
+                                        {
+                                            activeEntity.consumption
+                                                .next_available_time
+                                        }{' '}
+                                        WIB)
+                                    </span>
                                 </div>
                             ) : (
-                                <div className="flex w-full sm:w-auto h-11 sm:h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-100 px-4 sm:px-6 font-bold text-emerald-900 border border-emerald-300 text-xs sm:text-sm shadow-xs">
+                                <div className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-100 px-4 text-xs font-bold text-emerald-900 shadow-xs sm:h-12 sm:w-auto sm:px-6 sm:text-sm">
                                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
                                     <span>✅ Kuota 3/3 Porsi Lengkap</span>
                                 </div>
@@ -2458,7 +3326,10 @@ export default function UniversalVerifyPage({
 
             {/* Modal Tambah Pos Kustom (Khusus Administrator) */}
             {isAdministrator && (
-                <Dialog open={isCustomPosModalOpen} onOpenChange={setIsCustomPosModalOpen}>
+                <Dialog
+                    open={isCustomPosModalOpen}
+                    onOpenChange={setIsCustomPosModalOpen}
+                >
                     <DialogContent className="max-w-md">
                         <form onSubmit={handleAddCustomPos}>
                             <DialogHeader>
@@ -2467,19 +3338,28 @@ export default function UniversalVerifyPage({
                                     Tambah Pos / Titik Kunjungan Kustom
                                 </DialogTitle>
                                 <DialogDescription className="text-xs text-slate-500">
-                                    Tambahkan pos khusus (seperti kunjungan insidental, lokasi studi, atau venue tambahan). Tersimpan khusus di perangkat verifikator Anda.
+                                    Tambahkan pos khusus (seperti kunjungan
+                                    insidental, lokasi studi, atau venue
+                                    tambahan). Tersimpan khusus di perangkat
+                                    verifikator Anda.
                                 </DialogDescription>
                             </DialogHeader>
 
-                            <div className="py-4 space-y-3">
+                            <div className="space-y-3 py-4">
                                 <div>
-                                    <Label htmlFor="custom-pos-name" className="text-xs font-bold text-slate-700">
-                                        Nama Titik / Pos Acara <span className="text-rose-500">*</span>
+                                    <Label
+                                        htmlFor="custom-pos-name"
+                                        className="text-xs font-bold text-slate-700"
+                                    >
+                                        Nama Titik / Pos Acara{' '}
+                                        <span className="text-rose-500">*</span>
                                     </Label>
                                     <Input
                                         id="custom-pos-name"
                                         value={newCustomPosName}
-                                        onChange={(e) => setNewCustomPosName(e.target.value)}
+                                        onChange={(e) =>
+                                            setNewCustomPosName(e.target.value)
+                                        }
                                         placeholder="Contoh: Kunjungan Museum Kepresidenan"
                                         className="mt-1 h-9 text-xs"
                                         autoFocus
@@ -2488,22 +3368,26 @@ export default function UniversalVerifyPage({
 
                                 {customCheckpoints.length > 0 && (
                                     <div className="mt-2">
-                                        <span className="text-[10px] font-black uppercase text-slate-400">
+                                        <span className="text-[10px] font-black text-slate-400 uppercase">
                                             Pos Kustom yang Tersimpan:
                                         </span>
-                                        <div className="mt-1.5 space-y-1 max-h-32 overflow-y-auto pr-1">
+                                        <div className="mt-1.5 max-h-32 space-y-1 overflow-y-auto pr-1">
                                             {customCheckpoints.map((cp) => (
                                                 <div
                                                     key={cp.key}
                                                     className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
                                                 >
-                                                    <span className="font-semibold text-slate-700 truncate text-[11px]">
+                                                    <span className="truncate text-[11px] font-semibold text-slate-700">
                                                         {cp.label}
                                                     </span>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleDeleteCustomPos(cp.key)}
-                                                        className="text-slate-400 hover:text-rose-500 transition p-1"
+                                                        onClick={() =>
+                                                            handleDeleteCustomPos(
+                                                                cp.key,
+                                                            )
+                                                        }
+                                                        className="p-1 text-slate-400 transition hover:text-rose-500"
                                                         title="Hapus pos ini"
                                                     >
                                                         <Trash2 className="size-3" />
@@ -2520,7 +3404,9 @@ export default function UniversalVerifyPage({
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setIsCustomPosModalOpen(false)}
+                                    onClick={() =>
+                                        setIsCustomPosModalOpen(false)
+                                    }
                                     className="text-xs"
                                 >
                                     Batal
@@ -2529,7 +3415,7 @@ export default function UniversalVerifyPage({
                                     type="submit"
                                     size="sm"
                                     disabled={!newCustomPosName.trim()}
-                                    className="bg-[#17524A] hover:bg-[#13433c] text-white text-xs font-bold"
+                                    className="bg-[#17524A] text-xs font-bold text-white hover:bg-[#13433c]"
                                 >
                                     Simpan & Pilih Pos
                                 </Button>
