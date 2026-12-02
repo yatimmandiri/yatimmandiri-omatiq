@@ -198,7 +198,7 @@ class EventGuestController extends Controller
     {
         $this->authorize('view', $guest);
 
-        $url = route('home.registration.verify', ['registrationNumber' => $guest->code]);
+        $url = route('home.guest.rsvp', ['identifier' => $guest->ensureRsvpToken()]);
         $pngData = $this->barcodeService->generateQrCodePng($url, size: 500, color: '#17524A');
 
         $safeName = Str::slug($guest->name, '-');
@@ -249,7 +249,7 @@ class EventGuestController extends Controller
         }
 
         foreach ($guests as $guest) {
-            $url = route('home.registration.verify', ['registrationNumber' => $guest->code]);
+            $url = route('home.guest.rsvp', ['identifier' => $guest->ensureRsvpToken()]);
             $pngData = $this->barcodeService->generateQrCodePng($url, size: 600, color: '#17524A');
             $safeName = Str::slug($guest->name, '-');
             $imageName = "QR-RSVP-{$guest->code}-{$safeName}.png";
@@ -352,15 +352,23 @@ class EventGuestController extends Controller
 
         $guestList = [$guest];
         $pageTitle = "Undangan Resmi OMATIQ 2026 - {$guest->name}";
+        $isPdf = $request->query('format') === 'pdf';
+        $pdfDownloadUrl = route('admin.companies.guests.invitation', [
+            'guest' => $guest->id,
+            'format' => 'pdf',
+            'download' => 1,
+        ]);
 
-        if ($request->query('format') === 'pdf') {
-            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle'))
-                ->setPaper('a5', 'landscape');
+        if ($isPdf) {
+            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'))
+                ->setPaper('a4', 'portrait');
 
-            return $pdf->stream("Undangan-{$guest->code}.pdf");
+            $fileName = "Undangan-{$guest->code}.pdf";
+
+            return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
         }
 
-        return view('invitations.guest-invitation', compact('guestList', 'pageTitle'));
+        return view('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'));
     }
 
     public function bulkPrintInvitations(Request $request)
@@ -396,14 +404,18 @@ class EventGuestController extends Controller
 
         $count = $guestList->count();
         $pageTitle = "Undangan Cetak Massal OMATIQ 2026 ({$count} Lembar)";
+        $isPdf = $request->query('format') === 'pdf';
+        $pdfDownloadUrl = $request->fullUrlWithQuery(['format' => 'pdf', 'download' => 1]);
 
-        if ($request->query('format') === 'pdf') {
-            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle'))
-                ->setPaper('a5', 'landscape');
+        if ($isPdf) {
+            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'))
+                ->setPaper('a4', 'portrait');
 
-            return $pdf->stream("Undangan-Massal-OMATIQ-2026-({$count}).pdf");
+            $fileName = "Undangan-Massal-OMATIQ-2026-({$count}).pdf";
+
+            return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
         }
 
-        return view('invitations.guest-invitation', compact('guestList', 'pageTitle'));
+        return view('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'));
     }
 }

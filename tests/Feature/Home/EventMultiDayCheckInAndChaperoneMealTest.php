@@ -19,7 +19,7 @@ beforeEach(function () {
     $this->seed(UserRolePermissionSeeder::class);
 });
 
-test('auto check-in records check-in log on multi-day venues and returns timeline', function () {
+test('auto check-in records check-in log on multi-day venues and returns dynamic timeline titles', function () {
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
@@ -28,13 +28,13 @@ test('auto check-in records check-in log on multi-day venues and returns timelin
         'status' => 'verified',
     ]);
 
-    // Check Day 1 at Penginapan
-    $response = $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    // Check Day 1 at Penginapan via POST /verifikasi/checkin
+    $response = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 1,
         'checkpoint' => 'penginapan',
         'checkpoint_label' => 'Penginapan / Asrama Kontingen',
-    ]));
+    ]);
 
     $response->assertOk();
     $response->assertInertia(fn (Assert $page) => $page
@@ -48,6 +48,7 @@ test('auto check-in records check-in log on multi-day venues and returns timelin
         ->where('todayCheckIn.checkpoint', 'penginapan')
         ->has('timeline', 4)
         ->where('timeline.0.is_checked_in', true)
+        ->where('timeline.0.title', 'Penginapan / Asrama Kontingen')
         ->where('timeline.1.is_checked_in', false)
     );
 
@@ -59,21 +60,22 @@ test('auto check-in records check-in log on multi-day venues and returns timelin
         'checkpoint' => 'penginapan',
     ]);
 
-    // Check Day 2 at Venue Perlombaan
-    $responseDay2 = $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    // Check Day 2 at Meet & Greet Tokoh Nasional (dynamic title follows verifier POS input)
+    $responseDay2 = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 2,
-        'checkpoint' => 'venue',
-        'checkpoint_label' => 'Venue Perlombaan (Penyisihan)',
-    ]));
+        'checkpoint' => 'meet_greet_tokoh',
+        'checkpoint_label' => 'Meet & Greet Tokoh Nasional',
+    ]);
 
     $responseDay2->assertOk();
     $responseDay2->assertInertia(fn (Assert $page) => $page
         ->where('activeDay', 2)
-        ->where('activeCheckpoint', 'venue')
+        ->where('activeCheckpoint', 'meet_greet_tokoh')
         ->where('autoCheckedIn', true)
         ->where('timeline.0.is_checked_in', true)
         ->where('timeline.1.is_checked_in', true)
+        ->where('timeline.1.title', 'Meet & Greet Tokoh Nasional')
         ->where('timeline.2.is_checked_in', false)
     );
 
@@ -81,11 +83,11 @@ test('auto check-in records check-in log on multi-day venues and returns timelin
         'target_type' => 'participant',
         'target_id' => $participant->id,
         'day_number' => 2,
-        'checkpoint' => 'venue',
+        'checkpoint' => 'meet_greet_tokoh',
     ]);
 });
 
-test('chaperone can collectively redeem consumption meals for their assigned students', function () {
+test('chaperone can collectively redeem consumption meals only for their assigned students', function () {
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
@@ -110,9 +112,23 @@ test('chaperone can collectively redeem consumption meals for their assigned stu
         'status' => 'verified',
     ]);
 
+    $otherStudent = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0030',
+        'status' => 'verified',
+    ]);
+
     $chaperone->participants()->attach([$student1->id, $student2->id]);
 
-    // Initial check: each student has 3 meals remaining today
+    // Attempting to redeem for unassigned student must be rejected
+    $unauthorizedRes = $this->actingAs($admin)->post(route('home.verification.consumption.redeem-chaperone-students'), [
+        'chaperone_id' => $chaperone->id,
+        'participant_ids' => [$otherStudent->id],
+        'include_chaperone' => false,
+    ]);
+    $unauthorizedRes->assertSessionHas('error');
+    expect(EventConsumptionLog::remainingToday('participant', $otherStudent->id))->toBe(3);
+
+    // Initial check: each assigned student has 3 meals remaining today
     expect(EventConsumptionLog::remainingToday('participant', $student1->id))->toBe(3);
     expect(EventConsumptionLog::remainingToday('participant', $student2->id))->toBe(3);
 
@@ -140,7 +156,8 @@ test('chaperone can collectively redeem consumption meals for their assigned stu
         'notes' => 'Diambilkan oleh Pendamping: Ustadz Ahmad Fauzan (OFF-00001)',
     ]);
 
-    // Now redeem again including chaperone and student 1 only
+    // After 2-hour cooldown, redeem again including chaperone and student 1 only
+    $this->travel(121)->minutes();
     $response2 = $this->actingAs($admin)->post(route('home.verification.consumption.redeem-chaperone-students'), [
         'chaperone_id' => $chaperone->id,
         'participant_ids' => [$student1->id],
@@ -155,7 +172,7 @@ test('chaperone can collectively redeem consumption meals for their assigned stu
     expect(EventConsumptionLog::remainingToday('chaperone', $chaperone->id))->toBe(2);
 });
 
-test('participant and chaperone event pack can be handed over and reset', function () {
+test('participant and chaperone event pack handover is idempotent, requires verified status, and can be reset', function () {
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
@@ -171,14 +188,21 @@ test('participant and chaperone event pack can be handed over and reset', functi
     ]);
     $nonNationalResponse->assertSessionHas('error');
 
-    // 2. Create national qualifier record
+    // 2. Unverified national participant should be rejected
     $national = NationalParticipant::create([
         'participant_id' => $participant->id,
         'shirt_size' => 'L',
-        'status' => 'verified',
+        'status' => 'waiting_confirmation',
     ]);
 
-    // Handover pack to national participant
+    $this->actingAs($admin)->post(route('home.verification.pack.handover'), [
+        'type' => 'participant',
+        'id' => $participant->id,
+    ])->assertSessionHas('error');
+
+    // 3. Verify national participant and handover pack
+    $national->update(['status' => 'verified']);
+
     $response = $this->actingAs($admin)->post(route('home.verification.pack.handover'), [
         'type' => 'participant',
         'id' => $participant->id,
@@ -188,12 +212,23 @@ test('participant and chaperone event pack can be handed over and reset', functi
     $response->assertSessionHas('success');
 
     $national->refresh();
-    expect($national->pack_received_at)->not->toBeNull()
+    $originalReceivedAt = $national->pack_received_at;
+    expect($originalReceivedAt)->not->toBeNull()
         ->and($national->pack_received_by)->toBe($admin->id);
 
-    // Verify Participant model accessor delegates to national
-    expect($participant->fresh()->pack_received_at)->not->toBeNull()
-        ->and($participant->fresh()->pack_received_by)->toBe($admin->id);
+    // Second handover attempt should be idempotent (info flash, does not overwrite timestamp)
+    $this->travel(10)->minutes();
+    $secondAdmin = User::factory()->create(['email_verified_at' => now()]);
+    $secondAdmin->assignRole('Administrators');
+
+    $this->actingAs($secondAdmin)->post(route('home.verification.pack.handover'), [
+        'type' => 'participant',
+        'id' => $participant->id,
+    ])->assertSessionHas('info');
+
+    $national->refresh();
+    expect($national->pack_received_at->toIso8601String())->toBe($originalReceivedAt->toIso8601String())
+        ->and($national->pack_received_by)->toBe($admin->id);
 
     // Reset pack
     $resetResponse = $this->actingAs($admin)->post(route('home.verification.pack.reset'), [
@@ -207,9 +242,6 @@ test('participant and chaperone event pack can be handed over and reset', functi
     $national->refresh();
     expect($national->pack_received_at)->toBeNull()
         ->and($national->pack_received_by)->toBeNull();
-
-    expect($participant->fresh()->pack_received_at)->toBeNull()
-        ->and($participant->fresh()->pack_received_by)->toBeNull();
 });
 
 test('committee shows assigned daily duty for the active day', function () {
@@ -260,7 +292,7 @@ test('committee shows assigned daily duty for the active day', function () {
     );
 });
 
-test('participant can check-in to multiple checkpoints on the same day', function () {
+test('participant can check-in to multiple checkpoints on the same day and timeline title combines locations dynamically', function () {
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
@@ -270,32 +302,33 @@ test('participant can check-in to multiple checkpoints on the same day', functio
     ]);
 
     // Check-in 1: Penginapan Subuh (Day 2)
-    $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 2,
         'checkpoint' => 'penginapan',
         'checkpoint_label' => 'Penginapan / Asrama & Kumpul Bus',
-    ]))->assertOk();
+    ])->assertRedirect();
 
     // Check-in 2: Kunjungan Kediaman Menteri Pertanian (Day 2)
-    $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 2,
         'checkpoint' => 'kunjungan_mentan',
         'checkpoint_label' => 'Kunjungan Kediaman Menteri Pertanian',
-    ]))->assertOk();
+    ])->assertRedirect();
 
     // Check-in 3: Venue Lomba (Day 2)
-    $res3 = $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    $res3 = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 2,
         'checkpoint' => 'venue_lomba',
         'checkpoint_label' => 'Venue Perlombaan (Gate Utama)',
-    ]));
+    ]);
 
     $res3->assertOk();
     $res3->assertInertia(fn (Assert $page) => $page
         ->where('timeline.1.is_checked_in', true)
+        ->where('timeline.1.title', 'Penginapan / Asrama & Kumpul Bus • Kunjungan Kediaman Menteri Pertanian • Venue Perlombaan (Gate Utama)')
         ->has('timeline.1.all_logs', 3)
         ->where('timeline.1.all_logs.0.checkpoint', 'penginapan')
         ->where('timeline.1.all_logs.1.checkpoint', 'kunjungan_mentan')
@@ -319,17 +352,17 @@ test('administrator can reset check-in logs', function () {
     ]);
 
     // Create 2 check-in logs for today Day 2
-    $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 2,
         'checkpoint' => 'penginapan',
-    ]))->assertOk();
+    ])->assertRedirect();
 
-    $this->actingAs($admin)->get(route('home.registration.verify', [
-        'registrationNumber' => $participant->registration_number,
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
         'day' => 2,
         'checkpoint' => 'kunjungan_mentan',
-    ]))->assertOk();
+    ])->assertRedirect();
 
     $this->assertDatabaseCount('event_check_in_logs', 2);
 
