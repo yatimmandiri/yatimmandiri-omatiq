@@ -316,10 +316,21 @@
         /* =========================================================
          * BAGIAN BAWAH: KONTEN / DETAIL ACARA (A5 LANDSCAPE)
          * ========================================================= */
-        .detail-content {
+        .detail-center-table {
             position: relative;
             z-index: 2;
-            padding: 10mm 13mm 6mm 13mm;
+            width: 210mm;
+            height: 148mm;
+            border-collapse: collapse;
+        }
+
+        .detail-center-cell {
+            vertical-align: middle;
+            padding: 6mm 13mm;
+        }
+
+        .detail-content {
+            position: relative;
         }
 
         .detail-header {
@@ -436,22 +447,24 @@
         .sig-greeting {
             font-size: 8.5pt;
             font-weight: 700;
-            margin-bottom: 1mm;
+            margin-bottom: 0.5mm;
         }
 
         .sig-stamp-wrap {
             position: relative;
-            height: 14mm;
-            width: 36mm;
-            margin: 0 auto 1mm auto;
+            height: 22mm;
+            width: 28mm;
+            margin: -1mm auto 0.5mm auto;
         }
 
         .sig-stamp {
             position: absolute;
-            left: 1mm;
-            top: -1mm;
-            width: 16mm;
+            left: 20%;
+            top: 40%;
+            width: 24mm;
             height: auto;
+            margin-left: -8mm;
+            margin-top: -4.5mm;
             opacity: 0.85;
             mix-blend-mode: multiply;
             transform: rotate(-6deg);
@@ -461,7 +474,7 @@
         .sig-ttd {
             position: relative;
             z-index: 2;
-            height: 13.5mm;
+            height: 32mm;
             width: auto;
             display: block;
             margin: 0 auto;
@@ -533,7 +546,7 @@
             @php
                 $categoryLower = strtolower((string) $g->category);
                 $isPress = in_array($categoryLower, ['press', 'media'], true);
-                $rsvpUrl = route('home.guest.rsvp', ['identifier' => $g->code]);
+                $rsvpUrl = route('home.guest.rsvp', ['identifier' => $g->ensureRsvpToken()]);
                 $qrPngData = app(\App\Services\BarcodeService::class)->generateQrCodePng($rsvpUrl, size: 240, color: '#0f172a');
                 $qrDataUri = 'data:image/png;base64,'.base64_encode($qrPngData);
 
@@ -598,7 +611,10 @@
                 <!-- BAGIAN BAWAH: KONTEN / DETAIL ACARA -->
                 <section class="invitation-half bottom-half">
                     <img src="{{ $contentBg }}" alt="" class="page-bg-img">
-                    <div class="detail-content">
+                    <table class="detail-center-table">
+                        <tr>
+                            <td class="detail-center-cell">
+                                <div class="detail-content">
                         <header class="detail-header">
                             @if($isPress)
                                 <h2 class="detail-title">
@@ -689,7 +705,10 @@
                                 </td>
                             </tr>
                         </table>
-                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
                 </section>
             </div>
         @endforeach
