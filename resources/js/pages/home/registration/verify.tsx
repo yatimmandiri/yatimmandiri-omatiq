@@ -62,6 +62,7 @@ type ConsumptionLog = {
 
 type CheckInLogItem = {
     id: number;
+    event_date?: string;
     checkpoint: string;
     checkpoint_label: string;
     checked_in_at: string;
@@ -71,8 +72,10 @@ type CheckInLogItem = {
 };
 
 type CheckInTimelineItem = {
-    day_number: number;
+    event_date?: string;
     name: string;
+    short_date?: string;
+    is_today?: boolean;
     title: string;
     default_title?: string;
     subtitle: string;
@@ -84,14 +87,6 @@ type CheckInTimelineItem = {
     checkpoint_labels?: string[];
     primary_verifier?: string | null;
     all_logs: CheckInLogItem[];
-};
-
-type DayOption = {
-    name: string;
-    title: string;
-    subtitle: string;
-    default_checkpoint: string;
-    default_checkpoint_label: string;
 };
 
 type ConsumptionData = {
@@ -144,6 +139,7 @@ type ParticipantEntity = {
         photo_url?: string | null;
     } | null;
     verified_at?: string;
+    last_updated_at?: string | null;
     national?: {
         status: string;
         shirt_size?: string | null;
@@ -264,7 +260,6 @@ type VerifyProps = {
     activeDay?: number;
     activeCheckpoint?: string;
     activeCheckpointLabel?: string;
-    dayOptions?: Record<number, DayOption>;
     checkpointOptions?: Record<string, string>;
     // Backward-compat props
     queryRegistrationNumber?: string | null;
@@ -537,31 +532,36 @@ function ConsumptionCard({
 
 function CheckInTimelineCard({
     timeline,
-    activeDay,
     activeCheckpointLabel,
     isAdministrator = false,
     onResetCheckIn,
     isProcessing = false,
 }: {
     timeline?: CheckInTimelineItem[];
-    activeDay: number;
     activeCheckpointLabel: string;
     isAdministrator?: boolean;
-    onResetCheckIn?: (logId?: number, dayNum?: number, label?: string) => void;
+    onResetCheckIn?: (
+        logId?: number,
+        eventDate?: string,
+        label?: string,
+    ) => void;
     isProcessing?: boolean;
 }) {
-    if (!timeline || timeline.length === 0) {
-        return null;
-    }
-
-    const checkedInCount = timeline.filter((d) => d.is_checked_in).length;
-    const allLoggedCheckins = timeline.flatMap((d) =>
+    const items = timeline ?? [];
+    const allLoggedCheckins = items.flatMap((d) =>
         (d.all_logs || []).map((l) => ({
             ...l,
-            day_number: d.day_number,
-            day_name: d.name,
+            event_date: l.event_date || d.event_date,
+            date_label: d.short_date || d.name,
         })),
     );
+    const todayItem = items.find((d) => d.is_today);
+    const todayDateStr = new Date().toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
 
     return (
         <div className="mt-6 rounded-3xl border border-slate-200/90 bg-slate-50/70 p-4 shadow-xs sm:p-6">
@@ -572,180 +572,135 @@ function CheckInTimelineCard({
                     </div>
                     <div>
                         <h4 className="text-xs font-black tracking-wider text-slate-800 uppercase">
-                            Presensi Kehadiran 4 Hari Acara
+                            Riwayat Presensi Per Tanggal
                         </h4>
                         <p className="text-[11px] text-slate-500">
-                            Dinamis sesuai POS / Gate aktif verifikator &bull;
+                            Otomatis terkelompok per tanggal kalender &bull;
                             Mendukung multi-lokasi per hari
                         </p>
                     </div>
                 </div>
                 <div className="flex items-center gap-2 self-start sm:self-auto">
                     <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
-                        Kehadiran: {checkedInCount} dari 4 Hari
+                        {items.length > 0
+                            ? `${items.length} Hari (${allLoggedCheckins.length} Titik)`
+                            : 'Belum Ada Presensi'}
                     </span>
-                    {isAdministrator &&
-                        checkedInCount > 0 &&
-                        onResetCheckIn && (
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    onResetCheckIn(
-                                        undefined,
-                                        activeDay,
-                                        `Hari ${activeDay}`,
-                                    )
-                                }
-                                disabled={isProcessing}
-                                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 shadow-2xs transition hover:bg-rose-100 disabled:opacity-50"
-                                title="Reset seluruh kehadiran hari ini"
-                            >
-                                <RotateCcw className="size-3" />
-                                <span>Reset Hari {activeDay}</span>
-                            </button>
-                        )}
+                    {isAdministrator && todayItem && onResetCheckIn && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                onResetCheckIn(
+                                    undefined,
+                                    todayItem.event_date,
+                                    todayItem.name,
+                                )
+                            }
+                            disabled={isProcessing}
+                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 shadow-2xs transition hover:bg-rose-100 disabled:opacity-50"
+                            title="Reset seluruh kehadiran hari ini"
+                        >
+                            <RotateCcw className="size-3" />
+                            <span>Reset Hari Ini</span>
+                        </button>
+                    )}
                 </div>
             </div>
 
-            <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {timeline.map((dayItem) => {
-                    const isToday = dayItem.day_number === activeDay;
-                    const isAttended = dayItem.is_checked_in;
-                    const logs = dayItem.all_logs || [];
-                    const logCount = logs.length;
-                    const cardTitle = isAttended
-                        ? dayItem.title
-                        : isToday
-                          ? activeCheckpointLabel
-                          : dayItem.default_title || dayItem.title;
+            {items.length === 0 ? (
+                <div className="mt-3.5 rounded-2xl border border-dashed border-amber-300 bg-amber-50/70 p-4 text-center">
+                    <p className="text-xs font-black text-amber-950">
+                        {todayDateStr} &bull; Belum Tercatat Hadir
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold text-amber-800">
+                        POS Aktif Saat Ini: {activeCheckpointLabel}
+                    </p>
+                </div>
+            ) : (
+                <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {items.map((dateItem) => {
+                        const isToday = Boolean(dateItem.is_today);
+                        const logs = dateItem.all_logs || [];
+                        const logCount = logs.length;
 
-                    return (
-                        <div
-                            key={dayItem.day_number}
-                            className={`relative flex flex-col justify-between rounded-2xl border p-3 text-center transition ${
-                                isAttended
-                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-950 shadow-2xs'
-                                    : isToday
-                                      ? 'border-amber-300 bg-amber-50/70 text-amber-950 shadow-2xs ring-2 ring-amber-400/40'
-                                      : 'border-slate-200 bg-white text-slate-400'
-                            }`}
-                        >
-                            <div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
-                                        {dayItem.name}
-                                    </span>
-                                    {isToday && (
-                                        <span className="py-0.2 rounded bg-amber-200 px-1.5 text-[9px] font-black text-amber-900">
-                                            Sesi Ini
+                        return (
+                            <div
+                                key={dateItem.event_date || dateItem.name}
+                                className={`relative flex flex-col justify-between rounded-2xl border p-3.5 transition ${
+                                    isToday
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-950 shadow-2xs ring-1 ring-emerald-400/30'
+                                        : 'border-emerald-200 bg-white text-slate-900 shadow-2xs'
+                                }`}
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-black tracking-wide text-[#17524A] uppercase">
+                                            📅 {dateItem.name}
                                         </span>
-                                    )}
-                                </div>
-                                <h5
-                                    className={`mt-1 line-clamp-2 text-xs leading-snug font-bold ${
-                                        isAttended
-                                            ? 'text-emerald-950'
-                                            : isToday
-                                              ? 'text-amber-950'
-                                              : 'text-slate-600'
-                                    }`}
-                                    title={cardTitle}
-                                >
-                                    {logCount > 1
-                                        ? `${logs[0]?.checkpoint_label}`
-                                        : cardTitle}
-                                </h5>
-                                {isToday && !isAttended && (
-                                    <p className="mt-0.5 text-[9px] font-semibold text-amber-700">
-                                        Pos Aktif Saat Ini
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="my-2.5 flex justify-center">
-                                {isAttended ? (
-                                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs">
-                                        <Check className="size-4 stroke-[3]" />
-                                    </div>
-                                ) : (
-                                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-300">
-                                        <Clock className="size-4" />
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="text-[11px]">
-                                {isAttended ? (
-                                    <div className="font-extrabold text-emerald-800">
-                                        {logCount > 1 ? (
-                                            <>
-                                                <span className="inline-block rounded-md bg-emerald-200/90 px-1.5 py-0.5 text-[9px] font-black text-emerald-900">
-                                                    {logCount} Titik Lokasi
+                                        <div className="flex items-center gap-1.5">
+                                            {isToday && (
+                                                <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-black text-white">
+                                                    Hari Ini
                                                 </span>
-                                                <ul className="mt-1.5 space-y-1 text-left">
-                                                    {logs.map((l) => (
-                                                        <li
-                                                            key={l.id}
-                                                            className="flex items-start justify-between gap-1 rounded-md border border-emerald-200/60 bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900"
-                                                        >
-                                                            <span
-                                                                className="truncate"
-                                                                title={
-                                                                    l.checkpoint_label
-                                                                }
-                                                            >
-                                                                {
-                                                                    l.checkpoint_label
-                                                                }
-                                                            </span>
-                                                            <span className="shrink-0 font-mono text-[9px] text-emerald-700">
-                                                                {l.checked_in_at.replace(
-                                                                    ' WIB',
-                                                                    '',
-                                                                )}
-                                                            </span>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <span>
-                                                    {dayItem.primary_time}
+                                            )}
+                                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-black text-emerald-900">
+                                                {logCount} Titik
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <ul className="mt-2 space-y-1">
+                                        {logs.map((l) => (
+                                            <li
+                                                key={l.id}
+                                                className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200/70 bg-white/90 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-950"
+                                            >
+                                                <span
+                                                    className="truncate"
+                                                    title={l.checkpoint_label}
+                                                >
+                                                    {l.checkpoint_label}
                                                 </span>
-                                                {dayItem.primary_verifier && (
-                                                    <p
-                                                        className="truncate text-[10px] font-medium text-emerald-700"
-                                                        title={
-                                                            dayItem.primary_verifier
-                                                        }
-                                                    >
-                                                        {
-                                                            dayItem.primary_verifier
-                                                        }
-                                                    </p>
-                                                )}
-                                            </>
+                                                <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-700">
+                                                    {l.checked_in_at}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    {isAdministrator &&
+                                        onResetCheckIn &&
+                                        dateItem.event_date && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onResetCheckIn(
+                                                        undefined,
+                                                        dateItem.event_date,
+                                                        dateItem.name,
+                                                    )
+                                                }
+                                                disabled={isProcessing}
+                                                className="mt-2 inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                                                title={`Reset presensi ${dateItem.name}`}
+                                            >
+                                                <RotateCcw className="size-3" />
+                                                Reset Tanggal Ini
+                                            </button>
                                         )}
-                                    </div>
-                                ) : (
-                                    <span className="font-medium text-slate-400">
-                                        Belum Hadir
-                                    </span>
-                                )}
+                                </div>
                             </div>
-                        </div>
-                    );
-                })}
-            </div>
+                        );
+                    })}
+                </div>
+            )}
 
-            {/* Riwayat Detail Multi-Checkpoint per Hari */}
+            {/* Riwayat Detail Multi-Checkpoint */}
             {allLoggedCheckins.length > 0 && (
                 <div className="mt-4 border-t border-slate-200/70 pt-3.5">
                     <div className="mb-2 flex items-center justify-between">
                         <span className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-slate-600 uppercase">
                             <MapPin className="size-3.5 text-[#17524A]" />
-                            Rute & Titik Kehadiran Tercatat (
+                            Rute &amp; Titik Kehadiran Tercatat (
                             {allLoggedCheckins.length} Titik)
                         </span>
                     </div>
@@ -756,8 +711,8 @@ function CheckInTimelineCard({
                                 className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-2xs transition hover:border-[#17524A]/30"
                             >
                                 <div className="flex min-w-0 items-center gap-2.5">
-                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-[10px] font-black text-emerald-800">
-                                        H{log.day_number}
+                                    <span className="shrink-0 rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-800">
+                                        {log.checked_in_date}
                                     </span>
                                     <div className="min-w-0">
                                         <p className="truncate text-[11px] font-bold text-slate-800">
@@ -776,7 +731,7 @@ function CheckInTimelineCard({
                                         onClick={() =>
                                             onResetCheckIn(
                                                 log.id,
-                                                log.day_number,
+                                                log.event_date,
                                                 log.checkpoint_label,
                                             )
                                         }
@@ -1077,37 +1032,6 @@ function ChaperoneStudentsMealCard({
     );
 }
 
-const DEFAULT_DAY_OPTIONS: Record<number, DayOption> = {
-    1: {
-        name: 'Hari 1',
-        title: 'Kedatangan & Penginapan',
-        subtitle: 'Check-in Asrama & Pengambilan Pack',
-        default_checkpoint: 'penginapan',
-        default_checkpoint_label: 'Penginapan / Asrama',
-    },
-    2: {
-        name: 'Hari 2',
-        title: 'Venue Lomba (Hari 1)',
-        subtitle: 'Penyisihan / Sesi Pagi',
-        default_checkpoint: 'venue_lomba',
-        default_checkpoint_label: 'Venue Perlombaan Gate Utama',
-    },
-    3: {
-        name: 'Hari 3',
-        title: 'Venue Lomba (Hari 2)',
-        subtitle: 'Babak Final & Pengumuman',
-        default_checkpoint: 'venue_lomba',
-        default_checkpoint_label: 'Venue Perlombaan Gate Utama',
-    },
-    4: {
-        name: 'Hari 4',
-        title: 'Study Tour & Jamuan Ramah Tamah',
-        subtitle: 'Wisata Edukasi & Makan Bersama Kontingen',
-        default_checkpoint: 'study_tour',
-        default_checkpoint_label: 'Study Tour & Jamuan Ramah Tamah',
-    },
-};
-
 const DEFAULT_CHECKPOINTS: Record<string, string> = {
     penginapan: '🏨 Penginapan / Asrama & Kumpul Bus',
     kunjungan_mentan: '🏛️ Kunjungan Kediaman Menteri Pertanian',
@@ -1133,10 +1057,9 @@ export default function UniversalVerifyPage({
     checkInMessage,
     entity,
     isAdministrator = false,
-    activeDay: activeDayProp = 1,
+    activeDay = 1,
     activeCheckpoint: activeCheckpointProp = 'penginapan',
     activeCheckpointLabel: activeCheckpointLabelProp = 'Penginapan / Asrama',
-    dayOptions,
     checkpointOptions,
     queryRegistrationNumber,
     participant: propParticipant,
@@ -1160,11 +1083,6 @@ export default function UniversalVerifyPage({
     const [scanCooldownCountdown, setScanCooldownCountdown] =
         useState<number>(0);
 
-    const resolvedDayOptions =
-        dayOptions && Object.keys(dayOptions).length > 0
-            ? dayOptions
-            : DEFAULT_DAY_OPTIONS;
-
     const [customCheckpoints, setCustomCheckpoints] = useState<
         CustomCheckpoint[]
     >(() => {
@@ -1185,24 +1103,6 @@ export default function UniversalVerifyPage({
 
     const [isCustomPosModalOpen, setIsCustomPosModalOpen] = useState(false);
     const [newCustomPosName, setNewCustomPosName] = useState('');
-
-    const [activeDay, setActiveDay] = useState<number>(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-
-            if (params.has('day') && activeDayProp) {
-                return activeDayProp;
-            }
-
-            const saved = localStorage.getItem('omatiq_verify_day');
-
-            if (saved) {
-                return Number(saved);
-            }
-        }
-
-        return activeDayProp || 1;
-    });
 
     const [activeCheckpoint, setActiveCheckpoint] = useState<string>(() => {
         if (typeof window !== 'undefined') {
@@ -1416,7 +1316,6 @@ export default function UniversalVerifyPage({
     // Scan / catat check-in resmi melalui POST ber-CSRF
     const scanAndCheckIn = (
         code: string,
-        dayNum: number = activeDay,
         cp: string = activeCheckpoint,
         cpLabel: string = activeCheckpointLabel,
     ) => {
@@ -1431,7 +1330,6 @@ export default function UniversalVerifyPage({
             '/verifikasi/checkin',
             {
                 code: cleanCode,
-                day: dayNum,
                 checkpoint: cp,
                 checkpoint_label: cpLabel,
             },
@@ -1442,10 +1340,9 @@ export default function UniversalVerifyPage({
         );
     };
 
-    // Navigasi read-only (GET) saat ganti hari/pos atau inspect data agar tidak memicu check-in palsu
+    // Navigasi read-only (GET) saat ganti pos atau inspect data agar tidak memicu check-in palsu
     const navigateViewOnly = (
         code: string,
-        dayNum: number = activeDay,
         cp: string = activeCheckpoint,
         cpLabel: string = activeCheckpointLabel,
     ) => {
@@ -1458,26 +1355,9 @@ export default function UniversalVerifyPage({
         const url = `/verifikasi/${encodeURIComponent(cleanCode)}`;
         router.get(
             url,
-            { day: dayNum, checkpoint: cp, checkpoint_label: cpLabel },
+            { checkpoint: cp, checkpoint_label: cpLabel },
             { preserveScroll: true },
         );
-    };
-
-    const handleDayChange = (newDay: number) => {
-        setActiveDay(newDay);
-
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('omatiq_verify_day', String(newDay));
-        }
-
-        if (activeCode) {
-            navigateViewOnly(
-                activeCode,
-                newDay,
-                activeCheckpoint,
-                activeCheckpointLabel,
-            );
-        }
     };
 
     const handleCheckpointChange = (
@@ -1493,7 +1373,7 @@ export default function UniversalVerifyPage({
         }
 
         if (activeCode) {
-            navigateViewOnly(activeCode, activeDay, newCheckpoint, newLabel);
+            navigateViewOnly(activeCode, newCheckpoint, newLabel);
         }
     };
 
@@ -1819,7 +1699,7 @@ export default function UniversalVerifyPage({
     // Reset Check-in Log (Khusus Administrator)
     const handleResetCheckIn = async (
         logId?: number,
-        dayNum?: number,
+        eventDate?: string,
         label?: string,
     ) => {
         if (!activeEntity?.id || !resolvedPersona) {
@@ -1833,13 +1713,13 @@ export default function UniversalVerifyPage({
             'entitas';
         const title = logId
             ? `Reset Kehadiran di ${label || 'Pos Ini'}?`
-            : dayNum
-              ? `Reset Semua Kehadiran Hari ${dayNum}?`
+            : label
+              ? `Reset Kehadiran ${label}?`
               : 'Reset Kehadiran Hari Ini?';
 
         const text = logId
             ? `Catatan absensi di ${label || 'pos ini'} untuk ${targetName} akan dihapus dari sistem.`
-            : `Seluruh riwayat presensi hari ke-${dayNum || activeDay} untuk ${targetName} akan di-reset.`;
+            : `Seluruh riwayat presensi pada ${label || 'hari ini'} untuk ${targetName} akan di-reset.`;
 
         const confirmed = await confirmAction({
             title,
@@ -1860,7 +1740,7 @@ export default function UniversalVerifyPage({
                 persona: resolvedPersona,
                 target_id: activeEntity.id,
                 log_id: logId,
-                day_number: dayNum,
+                event_date: eventDate,
             },
             {
                 preserveScroll: true,
@@ -1927,9 +1807,9 @@ export default function UniversalVerifyPage({
                         </div>
                     )}
 
-                    {/* Tanggal Otomatis, Hari Acara Aktif & Pos Verifikator Aktif */}
+                    {/* Tanggal Otomatis & Pos Verifikator Aktif */}
                     <div className="mb-4 rounded-2xl border border-[#17524A]/20 bg-white/95 p-3.5 shadow-sm backdrop-blur-md">
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-center">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
                             <div>
                                 <span className="text-[10px] font-black tracking-wider text-[#17524A] uppercase">
                                     TANGGAL PRESENSI (OTOMATIS):
@@ -1947,36 +1827,6 @@ export default function UniversalVerifyPage({
                                             },
                                         )}
                                     </span>
-                                </div>
-                            </div>
-
-                            <div className="sm:border-l sm:border-slate-200 sm:pl-4">
-                                <span className="text-[10px] font-black tracking-wider text-[#17524A] uppercase">
-                                    HARI ACARA AKTIF:
-                                </span>
-                                <div className="mt-1">
-                                    <select
-                                        value={activeDay}
-                                        onChange={(e) =>
-                                            handleDayChange(
-                                                Number(e.target.value),
-                                            )
-                                        }
-                                        aria-label="Hari Acara Aktif"
-                                        className="w-full rounded-xl border-slate-300 bg-slate-50 py-1.5 pr-8 pl-3 text-xs font-black text-slate-800 shadow-2xs focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
-                                    >
-                                        {Object.entries(resolvedDayOptions).map(
-                                            ([dayNum, cfg]) => (
-                                                <option
-                                                    key={dayNum}
-                                                    value={Number(dayNum)}
-                                                >
-                                                    {cfg.name} &bull;{' '}
-                                                    {cfg.title}
-                                                </option>
-                                            ),
-                                        )}
-                                    </select>
                                 </div>
                             </div>
 
@@ -2072,9 +1922,8 @@ export default function UniversalVerifyPage({
                                     <MapPin className="size-5 shrink-0 text-amber-600" />
                                     <div>
                                         <p className="font-black text-amber-950">
-                                            Belum tercatat hadir di{' '}
-                                            {activeCheckpointLabel} (Hari{' '}
-                                            {activeDay})
+                                            Belum tercatat hadir hari ini di{' '}
+                                            {activeCheckpointLabel}
                                         </p>
                                         <p className="text-[11px] text-amber-800">
                                             Klik tombol di samping atau tekan
@@ -2105,7 +1954,7 @@ export default function UniversalVerifyPage({
                                 <div>
                                     <p className="text-sm font-black text-emerald-950">
                                         {checkInMessage ||
-                                            `Auto Check-In Berhasil! Hadir di ${activeCheckpointLabel} (Hari ${activeDay}).`}
+                                            `Auto Check-In Berhasil! Hadir di ${activeCheckpointLabel} hari ini.`}
                                     </p>
                                     <p className="text-xs font-semibold text-emerald-800">
                                         Kehadiran entitas telah otomatis terekam
@@ -2423,6 +2272,14 @@ export default function UniversalVerifyPage({
                                                         ? 'Terverifikasi Resmi'
                                                         : activeEntity.status}
                                                 </p>
+                                                {activeEntity.last_updated_at && (
+                                                    <p className="text-[11px] text-slate-500">
+                                                        Terakhir Diperbarui:{' '}
+                                                        {
+                                                            activeEntity.last_updated_at
+                                                        }
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
 
@@ -2431,7 +2288,6 @@ export default function UniversalVerifyPage({
                                             timeline={
                                                 activeEntity.check_in_timeline
                                             }
-                                            activeDay={activeDay}
                                             activeCheckpointLabel={
                                                 activeCheckpointLabel
                                             }
@@ -2648,7 +2504,6 @@ export default function UniversalVerifyPage({
                                             timeline={
                                                 activeEntity.check_in_timeline
                                             }
-                                            activeDay={activeDay}
                                             activeCheckpointLabel={
                                                 activeCheckpointLabel
                                             }
@@ -2993,7 +2848,6 @@ export default function UniversalVerifyPage({
                                             timeline={
                                                 activeEntity.check_in_timeline
                                             }
-                                            activeDay={activeDay}
                                             activeCheckpointLabel={
                                                 activeCheckpointLabel
                                             }

@@ -22,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -309,7 +310,7 @@ class ParticipantRegistrationController extends Controller
             abort(403, 'Akses Terminal Verifikasi dibatasi khusus untuk akun Administrator dan Verifikator.');
         }
 
-        $activeDay = max(1, min(EventCheckInLog::TOTAL_DAYS, $request->integer('day') ?: 1));
+        $activeDay = EventCheckInLog::activeDay();
         $activeCheckpoint = mb_substr(trim($request->string('checkpoint')->toString()) ?: 'penginapan', 0, 50);
         $rawLabel = trim($request->string('checkpoint_label')->toString());
         $checkpointLabel = mb_substr(
@@ -359,7 +360,6 @@ class ParticipantRegistrationController extends Controller
             'activeDay' => $activeDay,
             'activeCheckpoint' => $activeCheckpoint,
             'activeCheckpointLabel' => $checkpointLabel,
-            'dayOptions' => EventCheckInLog::DAY_CONFIG,
             'checkpointOptions' => EventCheckInLog::CHECKPOINT_OPTIONS,
             // Backward-compatible props
             'queryRegistrationNumber' => $inputCode,
@@ -384,13 +384,12 @@ class ParticipantRegistrationController extends Controller
 
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:120'],
-            'day' => ['nullable', 'integer', 'min:1', 'max:'.EventCheckInLog::TOTAL_DAYS],
             'checkpoint' => ['required', 'string', 'max:50'],
             'checkpoint_label' => ['nullable', 'string', 'max:100'],
         ]);
 
         $inputCode = trim($validated['code']);
-        $activeDay = max(1, min(EventCheckInLog::TOTAL_DAYS, (int) ($validated['day'] ?? 1)));
+        $activeDay = EventCheckInLog::activeDay();
         $activeCheckpoint = mb_substr(trim($validated['checkpoint']) ?: 'penginapan', 0, 50);
         $rawLabel = trim((string) ($validated['checkpoint_label'] ?? ''));
         $checkpointLabel = mb_substr(
@@ -405,6 +404,25 @@ class ParticipantRegistrationController extends Controller
         $isValid = $resolved['is_valid'];
 
         $flashPayload = null;
+
+        $redirect = redirect()->route('home.registration.verify', [
+            'registrationNumber' => $inputCode,
+            'checkpoint' => $activeCheckpoint,
+            'checkpoint_label' => $checkpointLabel,
+        ]);
+
+        if ($persona && $targetId && ! $isValid) {
+            $status = $resolved['entity']['status'] ?? 'tidak diketahui';
+            $name = $resolved['entity']['student']['full_name']
+                ?? $resolved['entity']['name']
+                ?? $inputCode;
+
+            return $redirect->with(
+                'error',
+                "Akses ditolak: {$name} berstatus \"{$status}\", belum terverifikasi. Hanya data berstatus verified yang dapat check-in."
+            );
+        }
+
         if ($persona && $targetId && $isValid) {
             if ($persona === 'committee' && $resolved['committee']) {
                 $committee = $resolved['committee'];
@@ -437,7 +455,6 @@ class ParticipantRegistrationController extends Controller
 
         $redirect = redirect()->route('home.registration.verify', [
             'registrationNumber' => $inputCode,
-            'day' => $activeDay,
             'checkpoint' => $activeCheckpoint,
             'checkpoint_label' => $checkpointLabel,
         ]);
@@ -521,7 +538,7 @@ class ParticipantRegistrationController extends Controller
             if ($chaperone) {
                 $persona = 'chaperone';
                 $targetId = $chaperone->id;
-                $isValid = $chaperone->status !== 'rejected';
+                $isValid = $chaperone->status === 'verified';
                 $entity = $this->formatChaperonePayload($chaperone);
                 $entity['consumption'] = $this->buildConsumptionPayload('chaperone', $chaperone->id);
             }
@@ -542,7 +559,7 @@ class ParticipantRegistrationController extends Controller
             if ($participant) {
                 $persona = 'participant';
                 $targetId = $participant->id;
-                $isValid = $participant->status !== 'rejected';
+                $isValid = $participant->status === 'verified';
                 $entity = $this->formatParticipantPayload($participant);
                 $entity['consumption'] = $this->buildConsumptionPayload('participant', $participant->id);
             } else {
@@ -576,7 +593,7 @@ class ParticipantRegistrationController extends Controller
                         if ($chaperone) {
                             $persona = 'chaperone';
                             $targetId = $chaperone->id;
-                            $isValid = $chaperone->status !== 'rejected';
+                            $isValid = $chaperone->status === 'verified';
                             $entity = $this->formatChaperonePayload($chaperone);
                             $entity['consumption'] = $this->buildConsumptionPayload('chaperone', $chaperone->id);
                         }
@@ -652,9 +669,11 @@ class ParticipantRegistrationController extends Controller
                 'is_binaan' => (bool) $participant->student->is_binaan,
                 'photo_url' => $participant->student->photo_url,
             ] : null,
-            'verified_at' => $participant->status === 'verified'
-                ? $participant->updated_at?->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i').' WIB'
-                : null,
+            // Belum ada kolom verified_at khusus di tabel participants (perlu
+            // migrasi terpisah). Jangan memakai updated_at sebagai waktu
+            // verifikasi; sediakan last_updated_at agar labelnya jujur.
+            'verified_at' => null,
+            'last_updated_at' => $participant->updated_at?->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i').' WIB',
             'national' => $participant->national ? [
                 'status' => $participant->national->status,
                 'shirt_size' => $participant->national->shirt_size,
@@ -918,18 +937,35 @@ class ParticipantRegistrationController extends Controller
             abort(403, 'Hanya Administrator yang dapat me-reset kehadiran tamu VIP.');
         }
 
-        EventCheckInLog::resetCheckIn('guest', $guest->id);
-
-        $restoredStatus = $guest->status === 'declined'
-            ? 'declined'
-            : ($guest->confirmed_at ? 'confirmed' : 'invited');
-
-        $guest->updateQuietly([
-            'checked_in_at' => null,
-            'status' => $restoredStatus,
+        $validated = $request->validate([
+            'event_date' => ['nullable', 'date'],
         ]);
 
-        return back()->with('success', "Status check-in tamu {$guest->name} berhasil di-reset.");
+        $eventDate = $validated['event_date'] ?? null;
+        $deleted = EventCheckInLog::resetCheckIn('guest', $guest->id, null, $eventDate);
+
+        // Penanda cepat checked_in_at hanya dikosongkan bila tidak ada lagi log hari ini.
+        $hasRemainingToday = EventCheckInLog::query()
+            ->forTarget('guest', $guest->id)
+            ->today()
+            ->exists();
+
+        if (! $hasRemainingToday) {
+            $restoredStatus = $guest->status === 'declined'
+                ? 'declined'
+                : ($guest->confirmed_at ? 'confirmed' : 'invited');
+
+            $guest->updateQuietly([
+                'checked_in_at' => null,
+                'status' => $restoredStatus,
+            ]);
+        }
+
+        $scopeLabel = $eventDate
+            ? Carbon::parse($eventDate)->locale('id')->translatedFormat('d F Y')
+            : 'hari ini';
+
+        return back()->with('success', "Riwayat check-in tamu {$guest->name} ({$scopeLabel}) di-reset ({$deleted} log).");
     }
 
     public function resetCheckIn(Request $request): RedirectResponse
@@ -943,15 +979,16 @@ class ParticipantRegistrationController extends Controller
             'persona' => ['required', 'string', 'in:participant,chaperone,committee,guest'],
             'target_id' => ['required', 'integer'],
             'log_id' => ['nullable', 'integer'],
-            'day_number' => ['nullable', 'integer', 'min:1', 'max:4'],
+            'day_number' => ['prohibited'],
+            'event_date' => ['nullable', 'date'],
         ]);
 
         $persona = $validated['persona'];
         $targetId = (int) $validated['target_id'];
         $logId = isset($validated['log_id']) ? (int) $validated['log_id'] : null;
-        $dayNumber = isset($validated['day_number']) ? (int) $validated['day_number'] : null;
+        $eventDate = $validated['event_date'] ?? null;
 
-        $deleted = EventCheckInLog::resetCheckIn($persona, $targetId, $logId, $dayNumber);
+        $deleted = EventCheckInLog::resetCheckIn($persona, $targetId, $logId, $eventDate);
 
         // Khusus committee/guest: kosongkan checked_in_at jika check-in hari ini sudah habis di EventCheckInLog
         if ($persona === 'committee') {

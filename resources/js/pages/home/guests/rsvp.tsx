@@ -358,8 +358,9 @@ export default function GuestRsvpPage() {
                                         </strong>{' '}
                                         ({pressQuota.registered} /{' '}
                                         {pressQuota.max} orang) telah terdaftar.
-                                        Masing-masing tamu undangan telah mendapatkan
-                                        E-Pass &amp; Barcode melalui email.
+                                        Masing-masing tamu undangan telah
+                                        mendapatkan E-Pass &amp; Barcode melalui
+                                        email.
                                     </p>
                                 </div>
                             )}

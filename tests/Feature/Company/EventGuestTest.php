@@ -370,7 +370,6 @@ test('non-vip guest can check-in normally at unified gate /verifikasi/', functio
 
     $response = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
         'code' => $guest->code,
-        'day' => 3,
         'checkpoint' => 'venue_lomba',
     ]);
     $response->assertOk();
@@ -412,7 +411,6 @@ test('authenticated verifier checking in invited guest who forgot rsvp still mar
 
     $response = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
         'code' => $guest->code,
-        'day' => 3,
         'checkpoint' => 'venue_lomba',
     ]);
     $response->assertOk();

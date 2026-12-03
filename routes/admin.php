@@ -115,6 +115,9 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
 
         Route::get('national-monitoring/data', [NationalMonitoringController::class, 'getData'])->name('national-monitoring.data');
         Route::get('national-monitoring', [NationalMonitoringController::class, 'index'])->name('national-monitoring.index');
+        Route::post('national-monitoring/chaperones/{nationalChaperone}/reset-checkin', [NationalMonitoringController::class, 'resetChaperoneCheckIn'])->name('national-monitoring.chaperones.reset-checkin');
+        Route::post('national-monitoring/chaperones/{nationalChaperone}/reset-pack', [NationalMonitoringController::class, 'resetChaperonePack'])->name('national-monitoring.chaperones.reset-pack');
+        Route::post('national-monitoring/committees/{eventCommittee}/reset-checkin', [NationalMonitoringController::class, 'resetCommitteeCheckIn'])->name('national-monitoring.committees.reset-checkin');
         Route::post('national-monitoring/{nationalParticipant}/reset-checkin', [NationalMonitoringController::class, 'resetCheckIn'])->name('national-monitoring.reset-checkin');
         Route::post('national-monitoring/{nationalParticipant}/reset-pack', [NationalMonitoringController::class, 'resetPack'])->name('national-monitoring.reset-pack');
 

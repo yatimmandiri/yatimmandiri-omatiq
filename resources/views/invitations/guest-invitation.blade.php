@@ -221,7 +221,7 @@
         .cover-content {
             position: relative;
             z-index: 2;
-            padding: 24mm 15mm 8mm 15mm;
+            padding: 28mm 15mm 8mm 15mm;
         }
 
         .cover-heading {
@@ -325,6 +325,7 @@
         }
 
         .detail-center-cell {
+            height: 136mm;
             vertical-align: middle;
             padding: 6mm 13mm;
         }
@@ -453,7 +454,7 @@
         .sig-stamp-wrap {
             position: relative;
             height: 22mm;
-            width: 28mm;
+            width: 32mm;
             margin: -1mm auto 0.5mm auto;
         }
 
