@@ -1,12 +1,15 @@
 <?php
 
+use App\Models\Company\EventCheckInLog;
 use App\Models\Company\EventCommittee;
 use App\Models\Company\EventConsumptionLog;
 use App\Models\Company\EventGuest;
+use App\Models\Company\NationalChaperone;
 use App\Models\Company\Participant;
 use App\Models\Core\User;
 use Database\Seeders\UserRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -63,7 +66,6 @@ test('universal gate terminal /verifikasi displays valid committee as read-only 
     // POST /verifikasi/checkin mencatat check-in resmi
     $postResponse = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
         'code' => 'CREW-00015',
-        'day' => 1,
         'checkpoint' => 'penginapan',
         'checkpoint_label' => 'Penginapan / Asrama & Kumpul Bus',
     ]);
@@ -74,6 +76,24 @@ test('universal gate terminal /verifikasi displays valid committee as read-only 
     );
 
     expect($committee->fresh()->checked_in_at)->not->toBeNull();
+});
+
+test('participant payload does not present updated_at as verification time', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $participant = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0055',
+        'status' => 'verified',
+        'updated_at' => Carbon::parse('2026-11-25 10:30:00'),
+    ]);
+
+    $this->actingAs($admin)->get(route('home.registration.verify', [
+        'registrationNumber' => $participant->registration_number,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('entity.verified_at', null)
+        ->where('entity.last_updated_at', fn ($value) => is_string($value) && str_contains($value, 'WIB'))
+    );
 });
 
 test('universal gate terminal /verifikasi displays valid guest as read-only and POST checkin records check-in', function () {
@@ -107,7 +127,6 @@ test('universal gate terminal /verifikasi displays valid guest as read-only and 
 
     $this->actingAs($admin)->post(route('home.verification.checkin'), [
         'code' => 'INV-00008',
-        'day' => 3,
         'checkpoint' => 'venue_lomba',
         'checkpoint_label' => 'Venue Perlombaan (Gate Utama)',
     ])->assertRedirect();
@@ -158,6 +177,84 @@ test('administrator can reset guest check-in restoring true pre-attendance statu
     $invitedGuest->refresh();
     expect($invitedGuest->checked_in_at)->toBeNull()
         ->and($invitedGuest->status)->toBe('invited');
+});
+
+test('administrator can reset guest check-in for one event date without clearing other dates', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $guest = EventGuest::create([
+        'code' => 'INV-00012',
+        'created_by' => $admin->id,
+        'name' => 'Tamu Multi Tanggal',
+        'institution' => 'Instansi Mitra',
+        'category' => 'vip',
+        'status' => 'attended',
+        'confirmed_at' => now()->subDays(3),
+        'checked_in_at' => now(),
+        'event_year' => 2026,
+    ]);
+
+    $yesterday = today()->subDay()->toDateString();
+    $today = today()->toDateString();
+
+    foreach ([$yesterday, $today] as $date) {
+        EventCheckInLog::create([
+            'target_type' => 'guest',
+            'target_id' => $guest->id,
+            'event_date' => $date,
+            'day_number' => 1,
+            'checkpoint' => 'penginapan',
+            'checkpoint_label' => 'Penginapan / Asrama',
+            'checked_in_at' => now(),
+            'checked_in_by' => $admin->id,
+        ]);
+    }
+
+    $this->actingAs($admin)
+        ->post(route('home.verification.guest.reset', ['guest' => $guest->id]), [
+            'event_date' => $yesterday,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(EventCheckInLog::where('target_type', 'guest')
+        ->where('target_id', $guest->id)
+        ->whereDate('event_date', $yesterday)
+        ->exists())->toBeFalse()
+        ->and(EventCheckInLog::where('target_type', 'guest')
+            ->where('target_id', $guest->id)
+            ->whereDate('event_date', $today)
+            ->exists())->toBeTrue();
+
+    $guest->refresh();
+    expect($guest->checked_in_at)->not->toBeNull()
+        ->and($guest->status)->toBe('attended');
+});
+
+test('reset check-in rejects the legacy day_number parameter instead of deleting another date', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $participant = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0088',
+        'status' => 'verified',
+    ]);
+
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
+        'checkpoint' => 'penginapan',
+    ])->assertRedirect();
+
+    $this->actingAs($admin)->post(route('home.verification.checkin.reset'), [
+        'persona' => 'participant',
+        'target_id' => $participant->id,
+        'day_number' => 1,
+    ])->assertSessionHasErrors('day_number');
+
+    expect(EventCheckInLog::where('target_type', 'participant')
+        ->where('target_id', $participant->id)
+        ->exists())->toBeTrue();
 });
 
 test('consumption quota can be redeemed up to 3 times per day and blocks 4th attempt', function () {
@@ -276,6 +373,67 @@ test('verifikator role can access gate and redeem within cooldown, cannot bypass
             'target_id' => $participant->id,
         ])
         ->assertForbidden();
+});
+
+test('gate only records check-in for verified participants and chaperones', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $submitted = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0077',
+        'status' => 'submitted',
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('home.registration.verify', ['registrationNumber' => $submitted->registration_number]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('persona', 'participant')
+            ->where('isValid', false)
+        );
+
+    $this->actingAs($admin)
+        ->post(route('home.verification.checkin'), [
+            'code' => $submitted->registration_number,
+            'checkpoint' => 'penginapan',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect(EventCheckInLog::where('target_type', 'participant')
+        ->where('target_id', $submitted->id)
+        ->exists())->toBeFalse();
+
+    $chaperone = NationalChaperone::create([
+        'code' => 'OFF-00077',
+        'created_by' => $admin->id,
+        'branch' => 'Surabaya',
+        'name' => 'Pendamping Belum Verifikasi',
+        'nik' => '3578012345670077',
+        'gender' => 'male',
+        'phone' => '081234567077',
+        'status' => 'submitted',
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('home.registration.verify', ['registrationNumber' => $chaperone->phone]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('persona', 'chaperone')
+            ->where('isValid', false)
+        );
+
+    $this->actingAs($admin)
+        ->post(route('home.verification.checkin'), [
+            'code' => $chaperone->phone,
+            'checkpoint' => 'penginapan',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect(EventCheckInLog::where('target_type', 'chaperone')
+        ->where('target_id', $chaperone->id)
+        ->exists())->toBeFalse();
 });
 
 test('old route /verifikasi/panitia redirects to universal /verifikasi', function () {

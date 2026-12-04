@@ -604,6 +604,13 @@ class BinaanController extends Controller
             $mirror = Student::where('nik', trim($binaan))->where('is_binaan', true)->first();
         }
 
+        // Fallback ID lokal: tautan internal tetap bisa dibuka saat roster
+        // Penyaluran tidak tersedia. Otorisasi tetap dicek pemanggil
+        // (policy + mentor_id) sebelum data diubah.
+        if (! $mirror && is_numeric($binaan)) {
+            $mirror = Student::whereKey($binaan)->where('is_binaan', true)->first();
+        }
+
         return $mirror;
     }
 

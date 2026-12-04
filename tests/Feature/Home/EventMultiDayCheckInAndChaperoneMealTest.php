@@ -9,8 +9,10 @@ use App\Models\Company\Participant;
 use App\Models\Core\User;
 use Database\Seeders\UserRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Activitylog\Models\Activity;
 
 uses(RefreshDatabase::class);
 
@@ -31,7 +33,6 @@ test('auto check-in records check-in log on multi-day venues and returns dynamic
     // Check Day 1 at Penginapan via POST /verifikasi/checkin
     $response = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 1,
         'checkpoint' => 'penginapan',
         'checkpoint_label' => 'Penginapan / Asrama Kontingen',
     ]);
@@ -41,50 +42,47 @@ test('auto check-in records check-in log on multi-day venues and returns dynamic
         ->component('home/registration/verify')
         ->where('persona', 'participant')
         ->where('isValid', true)
-        ->where('activeDay', 1)
         ->where('activeCheckpoint', 'penginapan')
         ->where('autoCheckedIn', true)
-        ->where('todayCheckIn.day_number', 1)
         ->where('todayCheckIn.checkpoint', 'penginapan')
-        ->has('timeline', 4)
+        ->has('timeline', 1)
         ->where('timeline.0.is_checked_in', true)
+        ->where('timeline.0.is_today', true)
         ->where('timeline.0.title', 'Penginapan / Asrama Kontingen')
-        ->where('timeline.1.is_checked_in', false)
     );
 
     // Verify DB record in event_check_in_logs
-    $this->assertDatabaseHas('event_check_in_logs', [
-        'target_type' => 'participant',
-        'target_id' => $participant->id,
-        'day_number' => 1,
-        'checkpoint' => 'penginapan',
-    ]);
+    expect(EventCheckInLog::where('target_type', 'participant')
+        ->where('target_id', $participant->id)
+        ->whereDate('event_date', today())
+        ->where('checkpoint', 'penginapan')
+        ->exists())->toBeTrue();
 
-    // Check Day 2 at Meet & Greet Tokoh Nasional (dynamic title follows verifier POS input)
+    // Move to next calendar day and check-in at Meet & Greet Tokoh Nasional
+    $this->travel(1)->days();
     $responseDay2 = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 2,
         'checkpoint' => 'meet_greet_tokoh',
         'checkpoint_label' => 'Meet & Greet Tokoh Nasional',
     ]);
 
     $responseDay2->assertOk();
     $responseDay2->assertInertia(fn (Assert $page) => $page
-        ->where('activeDay', 2)
         ->where('activeCheckpoint', 'meet_greet_tokoh')
         ->where('autoCheckedIn', true)
+        ->has('timeline', 2)
         ->where('timeline.0.is_checked_in', true)
+        ->where('timeline.0.is_today', false)
         ->where('timeline.1.is_checked_in', true)
+        ->where('timeline.1.is_today', true)
         ->where('timeline.1.title', 'Meet & Greet Tokoh Nasional')
-        ->where('timeline.2.is_checked_in', false)
     );
 
-    $this->assertDatabaseHas('event_check_in_logs', [
-        'target_type' => 'participant',
-        'target_id' => $participant->id,
-        'day_number' => 2,
-        'checkpoint' => 'meet_greet_tokoh',
-    ]);
+    expect(EventCheckInLog::where('target_type', 'participant')
+        ->where('target_id', $participant->id)
+        ->whereDate('event_date', today())
+        ->where('checkpoint', 'meet_greet_tokoh')
+        ->exists())->toBeTrue();
 });
 
 test('chaperone can collectively redeem consumption meals only for their assigned students', function () {
@@ -244,7 +242,9 @@ test('participant and chaperone event pack handover is idempotent, requires veri
         ->and($national->pack_received_by)->toBeNull();
 });
 
-test('committee shows assigned daily duty for the active day', function () {
+test('committee shows assigned daily duty derived from the server event date', function () {
+    config(['omatiq.event_start_date' => '2026-11-20']);
+
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
@@ -266,10 +266,12 @@ test('committee shows assigned daily duty for the active day', function () {
         'event_year' => 2026,
     ]);
 
-    // Day 1
+    // Hari 1: tanggal mulai acara dari server, query ?day= diabaikan.
+    $this->travelTo(Carbon::parse('2026-11-20 09:00:00'));
+
     $r1 = $this->actingAs($admin)->get(route('home.registration.verify', [
         'registrationNumber' => $committee->code,
-        'day' => 1,
+        'day' => 4,
     ]));
 
     $r1->assertOk();
@@ -279,16 +281,80 @@ test('committee shows assigned daily duty for the active day', function () {
         ->where('entity.duty_today', 'Penyambutan & Check-in Asrama')
     );
 
-    // Day 4
+    // Hari 2 dan 3 juga diturunkan server dari tanggal, bukan dari perangkat.
+    $this->travelTo(Carbon::parse('2026-11-21 09:00:00'));
+
+    $this->actingAs($admin)->get(route('home.registration.verify', [
+        'registrationNumber' => $committee->code,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('activeDay', 2)
+        ->where('entity.duty_today', 'Pintu Masuk Utama Venue Olimpiade')
+    );
+
+    $this->travelTo(Carbon::parse('2026-11-22 09:00:00'));
+
+    $this->actingAs($admin)->get(route('home.registration.verify', [
+        'registrationNumber' => $committee->code,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('activeDay', 3)
+        ->where('entity.duty_today', 'Pintu Masuk Utama Venue Olimpiade')
+    );
+
+    // Hari 4: server menurunkan hari dari selisih tanggal, bukan perangkat.
+    $this->travelTo(Carbon::parse('2026-11-23 09:00:00'));
+
     $r4 = $this->actingAs($admin)->get(route('home.registration.verify', [
         'registrationNumber' => $committee->code,
-        'day' => 4,
     ]));
 
     $r4->assertOk();
     $r4->assertInertia(fn (Assert $page) => $page
         ->where('activeDay', 4)
         ->where('entity.duty_today', 'Pemandu Rombongan Study Tour')
+    );
+});
+
+test('event day follows the server date across days and each check-in keeps its own event date', function () {
+    config(['omatiq.event_start_date' => '2026-11-20']);
+
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $participant = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0077',
+        'status' => 'verified',
+    ]);
+
+    $this->travelTo(Carbon::parse('2026-11-21 08:00:00'));
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
+        'checkpoint' => 'penginapan',
+    ])->assertRedirect();
+
+    $this->travelTo(Carbon::parse('2026-11-22 08:00:00'));
+    $this->actingAs($admin)->post(route('home.verification.checkin'), [
+        'code' => $participant->registration_number,
+        'checkpoint' => 'venue_lomba',
+    ])->assertRedirect();
+
+    $logs = EventCheckInLog::where('target_type', 'participant')
+        ->where('target_id', $participant->id)
+        ->orderBy('event_date')
+        ->get();
+
+    expect($logs)->toHaveCount(2)
+        ->and($logs[0]->day_number)->toBe(2)
+        ->and($logs[0]->event_date->toDateString())->toBe('2026-11-21')
+        ->and($logs[1]->day_number)->toBe(3)
+        ->and($logs[1]->event_date->toDateString())->toBe('2026-11-22');
+
+    $this->actingAs($admin)->get(route('home.registration.verify', [
+        'registrationNumber' => $participant->registration_number,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('activeDay', 3)
+        ->has('timeline', 2)
+        ->where('timeline.0.event_date', '2026-11-21')
+        ->where('timeline.1.event_date', '2026-11-22')
     );
 });
 
@@ -301,38 +367,36 @@ test('participant can check-in to multiple checkpoints on the same day and timel
         'status' => 'verified',
     ]);
 
-    // Check-in 1: Penginapan Subuh (Day 2)
+    // Check-in 1: Penginapan Subuh
     $this->actingAs($admin)->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 2,
         'checkpoint' => 'penginapan',
         'checkpoint_label' => 'Penginapan / Asrama & Kumpul Bus',
     ])->assertRedirect();
 
-    // Check-in 2: Kunjungan Kediaman Menteri Pertanian (Day 2)
+    // Check-in 2: Kunjungan Kediaman Menteri Pertanian
     $this->actingAs($admin)->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 2,
         'checkpoint' => 'kunjungan_mentan',
         'checkpoint_label' => 'Kunjungan Kediaman Menteri Pertanian',
     ])->assertRedirect();
 
-    // Check-in 3: Venue Lomba (Day 2)
+    // Check-in 3: Venue Lomba
     $res3 = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 2,
         'checkpoint' => 'venue_lomba',
         'checkpoint_label' => 'Venue Perlombaan (Gate Utama)',
     ]);
 
     $res3->assertOk();
     $res3->assertInertia(fn (Assert $page) => $page
-        ->where('timeline.1.is_checked_in', true)
-        ->where('timeline.1.title', 'Penginapan / Asrama & Kumpul Bus • Kunjungan Kediaman Menteri Pertanian • Venue Perlombaan (Gate Utama)')
-        ->has('timeline.1.all_logs', 3)
-        ->where('timeline.1.all_logs.0.checkpoint', 'penginapan')
-        ->where('timeline.1.all_logs.1.checkpoint', 'kunjungan_mentan')
-        ->where('timeline.1.all_logs.2.checkpoint', 'venue_lomba')
+        ->has('timeline', 1)
+        ->where('timeline.0.is_checked_in', true)
+        ->where('timeline.0.title', 'Penginapan / Asrama & Kumpul Bus • Kunjungan Kediaman Menteri Pertanian • Venue Perlombaan (Gate Utama)')
+        ->has('timeline.0.all_logs', 3)
+        ->where('timeline.0.all_logs.0.checkpoint', 'penginapan')
+        ->where('timeline.0.all_logs.1.checkpoint', 'kunjungan_mentan')
+        ->where('timeline.0.all_logs.2.checkpoint', 'venue_lomba')
     );
 
     // Verify 3 separate logs in DB
@@ -351,16 +415,14 @@ test('administrator can reset check-in logs', function () {
         'status' => 'verified',
     ]);
 
-    // Create 2 check-in logs for today Day 2
+    // Create 2 check-in logs for today
     $this->actingAs($admin)->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 2,
         'checkpoint' => 'penginapan',
     ])->assertRedirect();
 
     $this->actingAs($admin)->post(route('home.verification.checkin'), [
         'code' => $participant->registration_number,
-        'day' => 2,
         'checkpoint' => 'kunjungan_mentan',
     ])->assertRedirect();
 
@@ -383,12 +445,24 @@ test('administrator can reset check-in logs', function () {
     $this->assertDatabaseCount('event_check_in_logs', 1);
     $this->assertDatabaseMissing('event_check_in_logs', ['id' => $log->id]);
 
-    // Admin reset remaining logs for Day 2
+    // Admin reset remaining logs by event_date
     $this->actingAs($admin)->post(route('home.verification.checkin.reset'), [
         'persona' => 'participant',
         'target_id' => $participant->id,
-        'day_number' => 2,
+        'event_date' => today()->toDateString(),
     ])->assertRedirect()->assertSessionHas('success');
 
     $this->assertDatabaseCount('event_check_in_logs', 0);
+
+    // Hard delete tetap menyisakan jejak audit berisi log yang dihapus.
+    $audit = Activity::query()
+        ->where('log_name', 'check-in-reset')
+        ->latest('id')
+        ->first();
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->causer_id)->toBe($admin->id)
+        ->and($audit->properties['deleted_count'])->toBe(1)
+        ->and($audit->properties['deleted_logs'][0]['checkpoint'])->toBe('penginapan')
+        ->and($audit->properties['deleted_logs'][0]['event_date'])->toBe(today()->toDateString());
 });

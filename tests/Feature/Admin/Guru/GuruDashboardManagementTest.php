@@ -512,5 +512,3 @@ test('teacher can sync fresh data from penyaluran api via sync-penyaluran route'
         ->and(session('penyaluran_me')['name'])->toBe('Guru Updated Name')
         ->and(count(session('penyaluran_students')))->toBe(1);
 });
-
-

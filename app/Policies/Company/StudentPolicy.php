@@ -63,4 +63,3 @@ class StudentPolicy
         return $user->hasPermissionTo('data-student');
     }
 }
-

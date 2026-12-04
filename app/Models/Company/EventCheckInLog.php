@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class EventCheckInLog extends Model
@@ -88,6 +89,56 @@ class EventCheckInLog extends Model
         return $query->where('target_type', $type)->where('target_id', $id);
     }
 
+    /**
+     * Tanggal mulai acara dari konfigurasi server (config/env) atau jadwal
+     * olimpiade aktif paling awal, bukan dari query string / localStorage
+     * perangkat verifikator.
+     */
+    public static function eventStartDate(): ?Carbon
+    {
+        $configured = config('omatiq.event_start_date');
+
+        if (filled($configured)) {
+            return Carbon::parse($configured)->timezone('Asia/Jakarta')->startOfDay();
+        }
+
+        try {
+            $scheduleStart = OlimpiadeSchedule::query()
+                ->active()
+                ->whereNotNull('start_date')
+                ->ordered()
+                ->value('start_date');
+
+            if (filled($scheduleStart)) {
+                return Carbon::parse($scheduleStart)->timezone('Asia/Jakarta')->startOfDay();
+            }
+        } catch (\Throwable) {
+            // Tabel jadwal belum tersedia; aktifkan hari 1 sebagai default aman.
+        }
+
+        return null;
+    }
+
+    /**
+     * Hari agenda acara (1..TOTAL_DAYS) yang diturunkan server dari tanggal mulai acara.
+     */
+    public static function activeDay(?\DateTimeInterface $date = null): int
+    {
+        $startDate = self::eventStartDate();
+
+        if (! $startDate) {
+            return 1;
+        }
+
+        $targetDate = Carbon::instance($date ?? now())
+            ->timezone('Asia/Jakarta')
+            ->startOfDay();
+
+        $offset = (int) $startDate->diffInDays($targetDate, false);
+
+        return max(1, min(self::TOTAL_DAYS, $offset + 1));
+    }
+
     public static function recordCheckIn(
         string $type,
         int $id,
@@ -157,10 +208,12 @@ class EventCheckInLog extends Model
                 throw new UniqueConstraintViolationException('mysql', '', [], new \Exception('Duplicate check-in'));
             }
 
+            $jakartaTime = $log->checked_in_at->timezone('Asia/Jakarta');
+
             return [
                 'is_new' => true,
                 'log' => $log,
-                'message' => "Auto Check-In Berhasil! Hadir di {$label} (Hari {$log->day_number}) pukul {$log->checked_in_at->timezone('Asia/Jakarta')->format('H:i')} WIB.",
+                'message' => "Auto Check-In Berhasil! Hadir di {$label} pada {$jakartaTime->translatedFormat('d M Y')} pukul {$jakartaTime->format('H:i')} WIB.",
             ];
         });
     }
@@ -170,19 +223,24 @@ class EventCheckInLog extends Model
         $logs = static::query()
             ->with('verifier:id,name')
             ->forTarget($type, $id)
-            ->orderBy('day_number', 'asc')
+            ->orderBy('event_date', 'asc')
             ->orderBy('checked_in_at', 'asc')
             ->orderBy('id', 'asc')
             ->get();
 
-        $logsByDay = [];
+        $logsByDate = [];
         foreach ($logs as $log) {
-            $day = (int) $log->day_number;
-            if (! isset($logsByDay[$day])) {
-                $logsByDay[$day] = [];
+            $dateKey = $log->event_date?->toDateString()
+                ?? $log->checked_in_at?->timezone('Asia/Jakarta')->toDateString()
+                ?? today()->toDateString();
+
+            if (! isset($logsByDate[$dateKey])) {
+                $logsByDate[$dateKey] = [];
             }
-            $logsByDay[$day][] = [
+
+            $logsByDate[$dateKey][] = [
                 'id' => $log->id,
+                'event_date' => $dateKey,
                 'checkpoint' => $log->checkpoint,
                 'checkpoint_label' => $log->checkpoint_label,
                 'checked_in_at' => $log->checked_in_at?->timezone('Asia/Jakarta')->format('H:i').' WIB',
@@ -192,42 +250,32 @@ class EventCheckInLog extends Model
             ];
         }
 
+        $todayStr = today()->toDateString();
         $timeline = [];
-        for ($day = 1; $day <= self::TOTAL_DAYS; $day++) {
-            $cfg = self::DAY_CONFIG[$day] ?? [
-                'name' => "Hari {$day}",
-                'title' => "Agenda Hari {$day}",
-                'subtitle' => 'Kegiatan OMATIQ 2026',
-                'default_checkpoint' => 'venue_lomba',
-                'default_checkpoint_label' => 'Venue Perlombaan',
-            ];
 
-            $dayLogs = $logsByDay[$day] ?? [];
-            $primaryLog = $dayLogs[0] ?? null;
-            $checkpointLabels = array_values(array_unique(array_filter(array_column($dayLogs, 'checkpoint_label'))));
-            $dynamicTitle = ! empty($checkpointLabels)
-                ? implode(' • ', $checkpointLabels)
-                : $cfg['title'];
-            $dynamicSubtitle = ! empty($dayLogs)
-                ? (count($dayLogs) > 1
-                    ? count($dayLogs).' Titik Kehadiran Tercatat'
-                    : ($primaryLog['checked_in_at'] ?? $cfg['subtitle']))
-                : $cfg['subtitle'];
+        foreach ($logsByDate as $dateKey => $dateLogs) {
+            $primaryLog = $dateLogs[0] ?? null;
+            $checkpointLabels = array_values(array_unique(array_filter(array_column($dateLogs, 'checkpoint_label'))));
+            $dynamicTitle = implode(' • ', $checkpointLabels);
+            $carbonDate = Carbon::parse($dateKey)->locale('id');
 
             $timeline[] = [
-                'day_number' => $day,
-                'name' => $cfg['name'],
+                'event_date' => $dateKey,
+                'name' => $carbonDate->translatedFormat('l, d M Y'),
+                'short_date' => $carbonDate->translatedFormat('d M Y'),
+                'is_today' => $dateKey === $todayStr,
                 'title' => $dynamicTitle,
-                'default_title' => $cfg['title'],
-                'subtitle' => $dynamicSubtitle,
-                'default_subtitle' => $cfg['subtitle'],
-                'is_checked_in' => ! empty($dayLogs),
+                'default_title' => $dynamicTitle,
+                'subtitle' => count($dateLogs) > 1
+                    ? count($dateLogs).' Titik Lokasi'
+                    : ($primaryLog['checked_in_at'] ?? ''),
+                'is_checked_in' => true,
                 'primary_time' => $primaryLog['checked_in_at'] ?? null,
                 'primary_date' => $primaryLog['checked_in_date'] ?? null,
-                'primary_checkpoint' => $primaryLog['checkpoint_label'] ?? $cfg['default_checkpoint_label'],
+                'primary_checkpoint' => $primaryLog['checkpoint_label'] ?? null,
                 'checkpoint_labels' => $checkpointLabels,
                 'primary_verifier' => $primaryLog['verifier_name'] ?? null,
-                'all_logs' => $dayLogs,
+                'all_logs' => $dateLogs,
             ];
         }
 
@@ -246,19 +294,46 @@ class EventCheckInLog extends Model
 
     /**
      * Reset / delete check-in logs for a target.
-     * Can reset a single specific log by logId, or all logs for a specific day, or all logs today.
+     * Can reset a single specific log by logId, or all logs for a specific date, or today.
      */
-    public static function resetCheckIn(string $type, int $id, ?int $logId = null, ?int $dayNumber = null): int
+    public static function resetCheckIn(string $type, int $id, ?int $logId = null, ?string $eventDate = null): int
     {
         $query = static::query()->forTarget($type, $id);
 
         if ($logId) {
             $query->where('id', $logId);
-        } elseif ($dayNumber) {
-            $query->where('day_number', $dayNumber);
+        } elseif ($eventDate) {
+            $query->whereDate('event_date', $eventDate);
         } else {
             $query->today();
         }
+
+        $logs = $query
+            ->get(['id', 'event_date', 'day_number', 'checkpoint', 'checkpoint_label'])
+            ->map(fn (self $log) => [
+                'id' => $log->id,
+                'event_date' => $log->event_date?->toDateString(),
+                'day_number' => $log->day_number,
+                'checkpoint' => $log->checkpoint,
+                'checkpoint_label' => $log->checkpoint_label,
+            ]);
+
+        if ($logs->isEmpty()) {
+            return 0;
+        }
+
+        // Jejak audit sebelum hard delete: siapa me-reset, cakupan, dan isi log.
+        activity('check-in-reset')
+            ->event('reset')
+            ->withProperties([
+                'target_type' => $type,
+                'target_id' => $id,
+                'log_id' => $logId,
+                'event_date' => $eventDate,
+                'deleted_count' => $logs->count(),
+                'deleted_logs' => $logs->all(),
+            ])
+            ->log('Reset check-in log');
 
         return $query->delete();
     }

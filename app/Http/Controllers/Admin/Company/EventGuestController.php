@@ -361,7 +361,8 @@ class EventGuestController extends Controller
 
         if ($isPdf) {
             $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'))
-                ->setPaper('a4', 'portrait');
+                ->setPaper('a4', 'portrait')
+                ->setOption('defaultFont', 'DejaVu Sans');
 
             $fileName = "Undangan-{$guest->code}.pdf";
 
@@ -409,7 +410,8 @@ class EventGuestController extends Controller
 
         if ($isPdf) {
             $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'))
-                ->setPaper('a4', 'portrait');
+                ->setPaper('a4', 'portrait')
+                ->setOption('defaultFont', 'DejaVu Sans');
 
             $fileName = "Undangan-Massal-OMATIQ-2026-({$count}).pdf";
 
