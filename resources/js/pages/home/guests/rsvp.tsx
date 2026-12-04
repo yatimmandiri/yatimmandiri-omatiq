@@ -509,7 +509,7 @@ export default function GuestRsvpPage() {
                                                     >
                                                         <User className="size-3.5 text-[#17524A]" />
                                                         {isPress
-                                                            ? 'Nama Instansi'
+                                                            ? 'Nama Lengkap & Asal Instansi'
                                                             : 'Nama Lengkap (Yang Hadir / Mewakili)'}{' '}
                                                         <span className="text-rose-500">
                                                             *
@@ -527,7 +527,7 @@ export default function GuestRsvpPage() {
                                                         }
                                                         placeholder={
                                                             isPress
-                                                                ? 'Contoh: Yatim Mandiri Channel'
+                                                                ? 'Contoh: Budi Santoso (Yatim Mandiri Channel)'
                                                                 : 'Contoh: Bpk. H. Rahmat Hidayat, M.Pd'
                                                         }
                                                         className="mt-1 h-10 bg-white text-xs sm:text-sm"
