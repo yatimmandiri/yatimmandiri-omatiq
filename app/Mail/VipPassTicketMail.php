@@ -30,6 +30,7 @@ class VipPassTicketMail extends Mailable
         $barcodeService = app(BarcodeService::class);
         $verifyUrl = route('home.registration.verify', ['registrationNumber' => $this->guest->code]);
         $qrPngBinary = $barcodeService->generateQrCodePng($verifyUrl, size: 400, color: '#17524A');
+        $isPress = in_array(strtolower((string) $this->guest->category), ['press', 'media'], true);
 
         return new Content(
             view: 'emails.vip-pass-ticket',
@@ -37,9 +38,11 @@ class VipPassTicketMail extends Mailable
                 'guest' => $this->guest,
                 'verifyUrl' => $verifyUrl,
                 'qrPngBinary' => $qrPngBinary,
-                'eventDate' => 'Minggu, 20 Desember 2026',
-                'eventTime' => '07.30 WIB - Selesai',
-                'eventVenue' => 'Grand City Convention & Exhibition Hall, Surabaya',
+                'eventDate' => $isPress ? 'Senin, 14 Desember 2026' : 'Rabu, 16 Desember 2026',
+                'eventTime' => '09.00 WIB - Selesai',
+                'eventVenue' => $isPress
+                    ? 'Lobby Abdurrahman Saleh RRI, Jl. Medan Merdeka Barat, Kec. Gambir, Jakarta Pusat'
+                    : 'Auditorium Abdurrahman Saleh RRI, Jl. Medan Merdeka Barat, Kec. Gambir, Jakarta Pusat',
             ],
         );
     }

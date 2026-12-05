@@ -649,21 +649,16 @@ export default function GuestRsvpPage() {
                                                             />
                                                             <div>
                                                                 <span className="text-xs font-bold text-slate-800">
-                                                                    Membawa 1
-                                                                    Orang
-                                                                    Pendamping
+                                                                    Membawa Pendamping
                                                                     (Ajudan /
                                                                     Sekretaris)
                                                                 </span>
                                                                 <p className="mt-0.5 text-[11px] text-slate-500">
                                                                     Centang jika
                                                                     hadir
-                                                                    bersama 1
-                                                                    orang
+                                                                    bersama
                                                                     pendamping
-                                                                    resmi (total
-                                                                    reservasi: 2
-                                                                    kursi).
+                                                                    resmi.
                                                                     Default: 1
                                                                     orang jika
                                                                     tidak
