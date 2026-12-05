@@ -48,6 +48,10 @@ Route::middleware(['auth'])->group(function () {
     // Pencatatan Check-In Resmi (POST ber-CSRF agar GET tetap read-only)
     Route::post('/verifikasi/checkin', [ParticipantRegistrationController::class, 'checkIn'])->name('home.verification.checkin');
 
+    // Pos/Gate kustom yang dibagikan ke seluruh akun Verifikator (khusus Administrator)
+    Route::post('/verifikasi/custom-pos', [ParticipantRegistrationController::class, 'storeCustomCheckpoint'])->name('home.verification.custom-pos.store');
+    Route::delete('/verifikasi/custom-pos/{key}', [ParticipantRegistrationController::class, 'destroyCustomCheckpoint'])->name('home.verification.custom-pos.destroy');
+
     // Operasional Konsumsi & Reset Kehadiran Tamu VIP
     Route::post('/verifikasi/consumption/redeem', [ParticipantRegistrationController::class, 'redeemConsumption'])->name('home.verification.consumption.redeem');
     Route::post('/verifikasi/consumption/redeem-chaperone-students', [ParticipantRegistrationController::class, 'redeemChaperoneStudents'])->name('home.verification.consumption.redeem-chaperone-students');

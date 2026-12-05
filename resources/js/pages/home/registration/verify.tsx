@@ -261,6 +261,7 @@ type VerifyProps = {
     activeCheckpoint?: string;
     activeCheckpointLabel?: string;
     checkpointOptions?: Record<string, string>;
+    customCheckpoints?: CustomCheckpoint[];
     // Backward-compat props
     queryRegistrationNumber?: string | null;
     participant?: ParticipantEntity | null;
@@ -1043,10 +1044,66 @@ const DEFAULT_CHECKPOINTS: Record<string, string> = {
     gate_umum: '🚪 Gate Akses Terpadu',
 };
 
-interface CustomCheckpoint {
+type CustomCheckpoint = {
     key: string;
     label: string;
-}
+};
+
+const mergeCustomCheckpoints = (
+    ...lists: Array<CustomCheckpoint[] | undefined | null>
+): CustomCheckpoint[] => {
+    const merged: CustomCheckpoint[] = [];
+    const seen = new Set<string>();
+
+    for (const list of lists) {
+        for (const checkpoint of list || []) {
+            if (
+                !checkpoint ||
+                typeof checkpoint.key !== 'string' ||
+                typeof checkpoint.label !== 'string' ||
+                seen.has(checkpoint.key)
+            ) {
+                continue;
+            }
+
+            seen.add(checkpoint.key);
+            merged.push({ key: checkpoint.key, label: checkpoint.label });
+        }
+    }
+
+    return merged;
+};
+
+const readLegacyCustomCheckpoints = (): CustomCheckpoint[] => {
+    if (typeof window === 'undefined') {
+        return [];
+    }
+
+    try {
+        const saved = localStorage.getItem('omatiq_custom_checkpoints');
+
+        if (!saved) {
+            return [];
+        }
+
+        const parsed = JSON.parse(saved);
+
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
+
+const buildCustomCheckpointKey = (name: string): string => {
+    const slug = name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+
+    return slug ? `custom_${slug}`.slice(0, 50) : `custom_pos_${Date.now()}`;
+};
+
+const buildCustomCheckpointLabel = (name: string): string => `📍 ${name}`;
 
 export default function UniversalVerifyPage({
     pageTitle,
@@ -1061,6 +1118,7 @@ export default function UniversalVerifyPage({
     activeCheckpoint: activeCheckpointProp = 'penginapan',
     activeCheckpointLabel: activeCheckpointLabelProp = 'Penginapan / Asrama',
     checkpointOptions,
+    customCheckpoints: customCheckpointsProp = [],
     queryRegistrationNumber,
     participant: propParticipant,
     chaperone: propChaperone,
@@ -1085,21 +1143,12 @@ export default function UniversalVerifyPage({
 
     const [customCheckpoints, setCustomCheckpoints] = useState<
         CustomCheckpoint[]
-    >(() => {
-        if (typeof window !== 'undefined') {
-            try {
-                const saved = localStorage.getItem('omatiq_custom_checkpoints');
-
-                if (saved) {
-                    return JSON.parse(saved);
-                }
-            } catch {
-                // ignore
-            }
-        }
-
-        return [];
-    });
+    >(() =>
+        mergeCustomCheckpoints(
+            customCheckpointsProp,
+            readLegacyCustomCheckpoints(),
+        ),
+    );
 
     const [isCustomPosModalOpen, setIsCustomPosModalOpen] = useState(false);
     const [newCustomPosName, setNewCustomPosName] = useState('');
@@ -1152,6 +1201,70 @@ export default function UniversalVerifyPage({
     const audioCtxRef = useRef<AudioContext | null>(null);
     const isScanLockedRef = useRef(false);
     const scannerContainerId = 'venue-qr-reader';
+    const legacyCheckpointSyncRef = useRef(false);
+
+    // Sinkronkan daftar Pos/Gate dari server setiap props berubah.
+    useEffect(() => {
+        setCustomCheckpoints(
+            mergeCustomCheckpoints(
+                customCheckpointsProp,
+                readLegacyCustomCheckpoints(),
+            ),
+        );
+    }, [customCheckpointsProp]);
+
+    // Migrasi sekali jalan: Pos/Gate lama di localStorage diunggah ke server
+    // agar ikut tampil di semua akun Verifikator.
+    useEffect(() => {
+        if (legacyCheckpointSyncRef.current || !isAdministrator) {
+            return;
+        }
+
+        const legacy = readLegacyCustomCheckpoints();
+
+        if (legacy.length === 0) {
+            return;
+        }
+
+        const serverKeys = new Set(
+            (customCheckpointsProp || []).map((checkpoint) => checkpoint.key),
+        );
+        const missing = legacy.filter(
+            (checkpoint) => !serverKeys.has(checkpoint.key),
+        );
+
+        legacyCheckpointSyncRef.current = true;
+
+        if (missing.length === 0) {
+            try {
+                localStorage.removeItem('omatiq_custom_checkpoints');
+            } catch {
+                // ignore
+            }
+
+            return;
+        }
+
+        router.post(
+            '/verifikasi/custom-pos',
+            { items: missing },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: ['customCheckpoints'],
+                onSuccess: () => {
+                    try {
+                        localStorage.removeItem('omatiq_custom_checkpoints');
+                    } catch {
+                        // ignore
+                    }
+                },
+                onError: () => {
+                    legacyCheckpointSyncRef.current = false;
+                },
+            },
+        );
+    }, [isAdministrator, customCheckpointsProp]);
 
     // Resolve active persona & data
     const resolvedPersona =
@@ -1641,7 +1754,7 @@ export default function UniversalVerifyPage({
         );
     };
 
-    // Tambah Pos Kustom oleh Administrator
+    // Tambah Pos/Gate Kustom oleh Administrator (dibagikan ke semua Verifikator)
     const handleAddCustomPos = (e: FormEvent) => {
         e.preventDefault();
         const trimmed = newCustomPosName.trim();
@@ -1650,43 +1763,64 @@ export default function UniversalVerifyPage({
             return;
         }
 
-        const slug =
-            'custom_' +
-            trimmed
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '_')
-                .replace(/^_+|_+$/g, '');
-        const label = `📍 ${trimmed}`;
+        const name = trimmed.replace(/^[^\p{L}\p{N}]+/u, '').trim();
 
-        const updated = [
-            ...customCheckpoints.filter((c) => c.key !== slug),
-            { key: slug, label },
-        ];
-        setCustomCheckpoints(updated);
-
-        if (typeof window !== 'undefined') {
-            localStorage.setItem(
-                'omatiq_custom_checkpoints',
-                JSON.stringify(updated),
-            );
+        if (!name) {
+            return;
         }
 
-        handleCheckpointChange(slug, label);
+        const key = buildCustomCheckpointKey(name);
+        const label = buildCustomCheckpointLabel(name);
+
+        setCustomCheckpoints((prev) =>
+            mergeCustomCheckpoints(prev, [{ key, label }]),
+        );
+        handleCheckpointChange(key, label);
         setNewCustomPosName('');
         setIsCustomPosModalOpen(false);
+
+        router.post(
+            '/verifikasi/custom-pos',
+            { key, label: name },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: ['customCheckpoints'],
+                onError: () => {
+                    setCustomCheckpoints((prev) =>
+                        prev.filter((checkpoint) => checkpoint.key !== key),
+                    );
+                    handleCheckpointChange(
+                        'penginapan',
+                        DEFAULT_CHECKPOINTS.penginapan,
+                    );
+                },
+            },
+        );
     };
 
-    // Hapus Pos Kustom dari memori browser
-    const handleDeleteCustomPos = (keyToDelete: string) => {
-        const updated = customCheckpoints.filter((c) => c.key !== keyToDelete);
-        setCustomCheckpoints(updated);
+    // Hapus Pos/Gate Kustom dari seluruh akun Verifikator
+    const handleDeleteCustomPos = async (keyToDelete: string) => {
+        const target = customCheckpoints.find(
+            (checkpoint) => checkpoint.key === keyToDelete,
+        );
 
-        if (typeof window !== 'undefined') {
-            localStorage.setItem(
-                'omatiq_custom_checkpoints',
-                JSON.stringify(updated),
-            );
+        const confirmed = await confirmAction({
+            title: 'Hapus Pos/Gate Kustom?',
+            text: `Pos/Gate "${target?.label ?? keyToDelete}" akan dihapus dari semua akun Verifikator. Riwayat check-in yang sudah tercatat tetap tersimpan.`,
+            confirmButtonText: 'Ya, Hapus Pos',
+            cancelButtonText: 'Batal',
+            icon: 'warning',
+            isDanger: true,
+        });
+
+        if (!confirmed) {
+            return;
         }
+
+        setCustomCheckpoints((prev) =>
+            prev.filter((checkpoint) => checkpoint.key !== keyToDelete),
+        );
 
         if (activeCheckpoint === keyToDelete) {
             handleCheckpointChange(
@@ -1694,6 +1828,33 @@ export default function UniversalVerifyPage({
                 DEFAULT_CHECKPOINTS.penginapan,
             );
         }
+
+        // Bersihkan salinan lokal (migrasi lama) agar tidak muncul kembali.
+        if (typeof window !== 'undefined') {
+            try {
+                const remaining = readLegacyCustomCheckpoints().filter(
+                    (checkpoint) => checkpoint.key !== keyToDelete,
+                );
+                localStorage.setItem(
+                    'omatiq_custom_checkpoints',
+                    JSON.stringify(remaining),
+                );
+            } catch {
+                // ignore
+            }
+        }
+
+        router.delete(
+            `/verifikasi/custom-pos/${encodeURIComponent(keyToDelete)}`,
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: ['customCheckpoints'],
+                onError: () => {
+                    router.reload({ only: ['customCheckpoints'] });
+                },
+            },
+        );
     };
 
     // Reset Check-in Log (Khusus Administrator)
@@ -3194,8 +3355,8 @@ export default function UniversalVerifyPage({
                                 <DialogDescription className="text-xs text-slate-500">
                                     Tambahkan pos khusus (seperti kunjungan
                                     insidental, lokasi studi, atau venue
-                                    tambahan). Tersimpan khusus di perangkat
-                                    verifikator Anda.
+                                    tambahan). Pos ini langsung tampil di semua
+                                    akun Verifikator.
                                 </DialogDescription>
                             </DialogHeader>
 

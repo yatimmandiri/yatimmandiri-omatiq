@@ -79,7 +79,7 @@ class GuestRsvpController extends Controller
                 : [
                     'name' => 'Grand Final OMATIQ & Sholawat Senandung Islami Bersama Haddad Alwi',
                     'date' => 'Rabu, 16 Desember 2026',
-                    'time' => '13.00 WIB - Selesai',
+                    'time' => '09.00 WIB - Selesai',
                     'venue' => "Auditorium Abdurrahman Saleh RRI\nJl. Medan Merdeka Barat, Kec. Gambir, Jakarta Pusat",
                     'organizer' => '',
                 ],

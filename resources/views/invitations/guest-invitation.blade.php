@@ -651,7 +651,7 @@
                                         <div class="info-sub">16 Desember 2026</div>
                                     </td>
                                     <td style="width: 28%;">
-                                        <div class="info-highlight">13.00 WIB</div>
+                                        <div class="info-highlight">09.00 WIB</div>
                                         <div class="info-sub">-Selesai</div>
                                     </td>
                                     <td style="width: 42%;">
