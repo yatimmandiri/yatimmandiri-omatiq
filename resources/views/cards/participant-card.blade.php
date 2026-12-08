@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kartu-Peserta-OMATIQ-{{ $participant->registration_number }}-{{ $student->full_name ?? $participant->user?->name ?? "Peserta" }}</title>
+    <title>
+        @if(!empty($isBulk))
+            Download-ID-Card-Peserta-OMATIQ-{{ count($bulkCards) }}-Kartu
+        @else
+            Kartu-Peserta-OMATIQ-{{ $participant->registration_number }}-{{ $student->full_name ?? $participant->user?->name ?? "Peserta" }}
+        @endif
+    </title>
     <link rel="icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}" type="image/png">
     <link rel="shortcut icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}" type="image/png">
     <link rel="apple-touch-icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}">
@@ -525,11 +531,20 @@
             flex-shrink: 0;
         }
 
-        /* Front & Back Background Templates (Menggunakan bg-peserta.png dengan adaptasi gradasi) */
+        /* Front & Back Background Templates (Gradiasi biru laut 70% dari bawah ke 30% di atas di atas bg-peserta.png) */
         .card-front, .card-back {
-            background-color: #ffffff;
+            background-color: #dcfdf6;
             background-image:
-                linear-gradient(180deg, #ffffff 0%, #ffffff 18%, rgba(255, 255, 255, 0.4) 38%, rgba(255, 255, 255, 0) 52%),
+                linear-gradient(
+                    180deg,
+                    #ffffff 0%,
+                    rgba(255, 255, 255, 0.94) 10%,
+                    rgba(235, 255, 253, 0.86) 22%,
+                    rgba(225, 255, 250, 0.92) 30%,
+                    rgba(220, 253, 246, 0.94) 52%,
+                    rgba(220, 253, 246, 0.58) 64%,
+                    rgba(220, 253, 246, 0) 76%
+                ),
                 url("{{ asset('assets/images/bg-peserta.png') }}");
             background-repeat: no-repeat;
             background-position: center bottom;
@@ -649,7 +664,7 @@
         /* Front: Transparent Frosted Glass Committee Data Box (ID & Biodata) */
         .committee-data-box {
             position: absolute;
-            top: 308px;
+            top: 300px;
             left: 50%;
             transform: translateX(-50%);
             width: 90%;
@@ -664,14 +679,48 @@
             justify-content: center;
             align-items: center;
             text-align: center;
-            padding: 16px 14px 14px;
+            padding: 13px 14px 11px;
             box-shadow: 0 10px 30px rgba(4, 47, 46, 0.16), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+        }
+
+        .participant-info-wrap {
+            text-align: left;
+            width: 100%;
+            padding: 0 4px;
+        }
+
+        .participant-info-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
+        .participant-info-table td {
+            color: #065f46;
+            vertical-align: top;
+        }
+
+        .participant-info-table td.info-label {
+            font-weight: 700;
+            white-space: nowrap;
+            padding-right: 4px;
+        }
+
+        .participant-info-table td.info-colon {
+            font-weight: 600;
+            padding: 0 4px;
+            width: 10px;
+        }
+
+        .participant-info-table td.info-value {
+            font-weight: 600;
         }
 
         /* Front: Sponsor Box (Second Frosted Glass Box below Data Box) */
         .committee-sponsors-box {
             position: absolute;
-            bottom: 32px;
+            bottom: 28px;
             left: 50%;
             transform: translateX(-50%);
             width: 90%;
@@ -685,7 +734,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 8px 10px 8px;
+            padding: 6px 10px;
             box-shadow: 0 10px 30px rgba(4, 47, 46, 0.16), inset 0 1px 2px rgba(255, 255, 255, 0.8);
         }
 
@@ -782,34 +831,20 @@
             opacity: 0.9;
         }
 
-        .sponsors-row {
+        .sponsors-banner {
             display: flex;
             align-items: center;
             justify-content: center;
             width: 100%;
         }
 
-        .sponsors-row-1 {
-            gap: 7px;
-            margin-bottom: 3px;
-        }
-
-        .sponsors-row-1 img {
-            max-height: 32px;
-            max-width: 48px;
+        .sponsors-banner-img {
+            display: block;
             width: auto;
-            object-fit: contain;
-            filter: contrast(1.05);
-        }
-
-        .sponsors-row-2 {
-            gap: 6px;
-        }
-
-        .sponsors-row-2 img {
-            max-height: 32px;
-            max-width: 36px;
-            width: auto;
+            max-width: min(100%, 284px);
+            max-height: 70px;
+            height: auto;
+            margin: 0 auto;
             object-fit: contain;
             filter: contrast(1.05);
         }
@@ -1118,6 +1153,21 @@
             }
         }
 
+        .bulk-print-stack {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            width: 100%;
+        }
+
+        .bulk-print-page {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+
         /* ================= PRINT MEDIA STYLES (@media print) ================= */
         @media print {
             body {
@@ -1154,6 +1204,8 @@
                 justify-content: center !important;
                 align-items: center !important;
                 width: 100% !important;
+                overflow: visible !important;
+                overflow-x: visible !important;
                 page-break-inside: avoid !important;
             }
 
@@ -1197,9 +1249,18 @@
 
 
             .card-front, .card-back {
-                background-color: #ffffff !important;
+                background-color: #dcfdf6 !important;
                 background-image:
-                    linear-gradient(180deg, #ffffff 0%, #ffffff 18%, rgba(255, 255, 255, 0.4) 38%, rgba(255, 255, 255, 0) 52%),
+                    linear-gradient(
+                        180deg,
+                        #ffffff 0%,
+                        rgba(255, 255, 255, 0.94) 10%,
+                        rgba(235, 255, 253, 0.86) 22%,
+                        rgba(225, 255, 250, 0.92) 30%,
+                        rgba(220, 253, 246, 0.94) 52%,
+                        rgba(220, 253, 246, 0.58) 64%,
+                        rgba(220, 253, 246, 0) 76%
+                    ),
                     url("{{ asset('assets/images/bg-peserta.png') }}") !important;
                 background-repeat: no-repeat !important;
                 background-position: center bottom !important;
@@ -1282,10 +1343,24 @@
             }
 
             .committee-data-box {
-                top: 71mm !important;
+                top: 68mm !important;
                 width: 78mm !important;
-                padding: 3.5mm 2.5mm 3mm !important;
+                padding: 3mm 2.5mm 2.5mm !important;
                 border-radius: 4.5mm !important;
+            }
+
+            .participant-info-wrap {
+                padding: 0 1mm !important;
+            }
+
+            .participant-info-table {
+                font-size: 6.2pt !important;
+                line-height: 1.4 !important;
+            }
+
+            .participant-info-table td.info-colon {
+                padding: 0 0.8mm !important;
+                width: 2.2mm !important;
             }
 
             .card-mascot-corner {
@@ -1323,9 +1398,9 @@
 
             /* Sponsor box print overrides */
             .committee-sponsors-box {
-                bottom: 8mm !important;
+                bottom: 7mm !important;
                 width: 78mm !important;
-                padding: 2mm 2.5mm !important;
+                padding: 1.5mm 2.5mm !important;
                 border-radius: 4mm !important;
             }
 
@@ -1334,23 +1409,11 @@
                 margin-bottom: 0.8mm !important;
             }
 
-            .sponsors-row-1 {
-                gap: 1.8mm !important;
-                margin-bottom: 0.8mm !important;
-            }
-
-            .sponsors-row-1 img {
-                max-height: 7mm !important;
-                max-width: 13mm !important;
-            }
-
-            .sponsors-row-2 {
-                gap: 1.5mm !important;
-            }
-
-            .sponsors-row-2 img {
-                max-height: 7mm !important;
-                max-width: 11mm !important;
+            .sponsors-banner-img {
+                max-width: 65.6mm !important;
+                max-height: 16.2mm !important;
+                width: auto !important;
+                height: auto !important;
             }
 
             .card-front-web {
@@ -1397,12 +1460,31 @@
                 bottom: 4.5mm !important;
                 font-size: 6.5pt !important;
             }
-                bottom: 8mm !important;
-                font-size: 7pt !important;
-            }
 
             .badge-punch-slot {
                 border: 0.5px solid rgba(255, 255, 255, 0.4) !important;
+            }
+
+            .bulk-print-stack {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                gap: 0 !important;
+            }
+
+            .bulk-print-page {
+                display: block !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+            }
+
+            .bulk-print-page:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
             }
         }
     </style>
@@ -1416,9 +1498,53 @@
         'umum' => 'status-umum',
         default => 'status-yatim',
     };
+    $competitionBranch = collect([
+        $participant->olimpiade?->name ?? null,
+        $participant->olimpiade?->category ?? null,
+    ])
+        ->map(fn ($value) => is_string($value) ? trim($value) : '')
+        ->first(fn ($value) => $value !== '') ?? '-';
 @endphp
 
     @if(empty($isPdf))
+    @if(!empty($isBulk))
+    <!-- Bulk Download / Print Toolbar -->
+    <header class="toolbar no-print">
+        <div class="toolbar-brand">
+            <img src="{{ asset('assets/images/LOGO OMATIQ.png') }}" alt="Logo OMATIQ 2026">
+            <div>
+                <div class="toolbar-title">Download &amp; Cetak Massal ID Card Peserta • OMATIQ 2026</div>
+                <div class="toolbar-subtitle">{{ count($bulkCards) }} Kartu Terpilih (1 Kartu Depan &amp; Belakang per Lembar A4)</div>
+            </div>
+        </div>
+
+        <div class="toolbar-actions">
+            <button type="button" class="btn-print" onclick="window.print()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download / Simpan PDF ({{ count($bulkCards) }})
+            </button>
+            <button type="button" class="btn-view-mode active" onclick="window.print()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                Cetak Semua
+            </button>
+        </div>
+    </header>
+
+    <div class="status-banner verified no-print">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            <span>
+                <strong>SIAP UNDUH &amp; CETAK:</strong> Pilih <strong>Simpan sebagai PDF (Save as PDF)</strong> untuk menyimpan file PDF ke perangkat Anda, atau pilih printer untuk langsung mencetak seluruh {{ count($bulkCards) }} kartu.
+                @if(!empty($skippedRejectedCount))
+                    ({{ $skippedRejectedCount }} peserta berstatus Ditolak otomatis dilewati.)
+                @endif
+            </span>
+        </div>
+        <span style="font-size: 11px; font-weight: 800; color: #047857; background: rgba(16, 185, 129, 0.2); padding: 3px 8px; border-radius: 6px;">
+            {{ count($bulkCards) }} KARTU
+        </span>
+    </div>
+    @else
     <!-- Ambient Glass Toolbar -->
     <header class="toolbar no-print">
         <div class="toolbar-brand">
@@ -1472,9 +1598,19 @@
     </div>
     @endif
     @endif
+    @endif
 
     <!-- Cards Main Stage -->
     <main class="cards-stage">
+        @if(!empty($isBulk))
+        <div class="bulk-print-stack">
+            @foreach($bulkCards as $cardItem)
+            <div class="bulk-print-page">
+                @include('cards.partials.participant-sheet', array_merge($cardItem, ['isBulk' => true, 'isPdf' => $isPdf ?? false]))
+            </div>
+            @endforeach
+        </div>
+        @else
 
         <!-- ================= 1. VIRTUAL 3D COMMITTEE PASS STAGE ================= -->
         <div class="virtual-stage" id="virtualStage">
@@ -1532,32 +1668,30 @@
 
                                     <div class="data-divider"></div>
 
-                                    <div style="text-align:left; width:100%; padding:0 4px;">
-                                        <table style="width:100%; border-collapse:collapse; font-size:10px; line-height:1.65;">
+                                    <div class="participant-info-wrap">
+                                        <table class="participant-info-table">
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px; vertical-align:top;">Asal Sekolah</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px; vertical-align:top;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $student->school_name ?? '-' }}</td>
+                                                <td class="info-label">Asal Sekolah</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ filled($student->school_name ?? null) ? $student->school_name : '-' }}</td>
                                             </tr>
                                             @if(!empty($student->school_level) || !empty($student->grade))
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Jenjang &amp; Kelas</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
+                                                <td class="info-label">Jenjang &amp; Kelas</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
                                             </tr>
                                             @endif
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Cabang / Wilayah</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
+                                                <td class="info-label">Cabang / Wilayah</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
                                             </tr>
-                                            @if(!empty($student->parent_name))
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Orang Tua / Wali</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $student->parent_name }}</td>
+                                                <td class="info-label">Bidang Lomba</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ $competitionBranch }}</td>
                                             </tr>
-                                            @endif
                                         </table>
                                     </div>
                                 </div>
@@ -1566,18 +1700,8 @@
                                 <div class="committee-sponsors-box">
                                     <div class="card-sponsors-wrap">
                                         <div class="sponsors-label">Supported by:</div>
-                                        <div class="sponsors-row sponsors-row-1">
-                                            <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" title="Telkomsel">
-                                            <img src="{{ asset('assets/images/sponsor/telkom.png') }}" alt="Telkom Indonesia" title="Telkom Indonesia">
-                                            <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" title="Chickin">
-                                            <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="bankaltimtara" title="bankaltimtara">
-                                        </div>
-                                        <div class="sponsors-row sponsors-row-2">
-                                            <img src="{{ asset('assets/images/sponsor/bankbjb.png') }}" alt="bank bjb" title="bank bjb">
-                                            <img src="{{ asset('assets/images/sponsor/ybmpln.png') }}" alt="YBM PLN" title="YBM PLN">
-                                            <img src="{{ asset('assets/images/sponsor/nurulhidayah.png') }}" alt="Nurul Hidayah" title="Nurul Hidayah">
-                                            <img src="{{ asset('assets/images/sponsor/linkaja.png') }}" alt="LinkAja" title="LinkAja">
-                                            <img src="{{ asset('assets/images/sponsor/linkaja-syariah.png') }}" alt="LinkAja Syariah" title="LinkAja Syariah">
+                                        <div class="sponsors-banner">
+                                            <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor OMATIQ" class="sponsors-banner-img">
                                         </div>
                                     </div>
                                 </div>
@@ -1673,151 +1797,15 @@
         </div>
 
         <!-- ================= 2. PRINT SHEET PREVIEW (A4 Folding Pass) ================= -->
-        <div class="print-sheet" id="printSheet">
-
-            <!-- FRONT CARD (Left Side in Folding Layout) -->
-            <div class="cut-guide-border">
-                <div class="omatiq-card card-front">
-                    <!-- Decorative Tech Corner Patterns -->
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-top-left" alt="" aria-hidden="true">
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-bottom-right" alt="" aria-hidden="true">
-
-                    <!-- Punch slot for lanyard pass -->
-                    <div class="badge-punch-slot"></div>
-
-                    @if(! $isVerified)
-                    <div class="badge-unverified-overlay">
-                        BUKTI PENDAFTARAN SEMENTARA &bull; MENUNGGU VERIFIKASI
-                    </div>
-                    @endif
-
-                    <!-- Centered Header YM Logo -->
-                    <div class="card-header-logo">
-                        <img src="{{ asset('assets/images/icon-omatiq.png') }}" alt="Logo OMATIQ 2026" class="logo-omatiq">
-                        <img src="{{ asset('assets/images/icon-ym.png') }}" alt="Yatim Mandiri" class="logo-ym">
-                    </div>
-
-                    <!-- Label Panitia (Vector Banner Typography) -->
-                    <div class="committee-badge-pill {{ $statusClass }}">Peserta</div>
-
-                    <!-- Official Title OMATIQ 2026 -->
-                    <div class="card-title-wrap">
-                        <img src="{{ asset('assets/images/Tulisan Omatiq.png') }}" class="card-title-img" alt="OMATIQ 2026">
-                    </div>
-
-                    <!-- Transparent Glass Data Box (ID & Biodata) -->
-                    <div class="committee-data-box">
-                        <!-- Mascots Peeking at Top-Right Corner Outside the Box -->
-                        <div class="card-mascot-corner">
-                            <img src="{{ asset('assets/images/Zakki Amila Atas.png') }}" class="card-mascot-img" alt="Zakki &amp; Amila">
-                        </div>
-
-                        <div class="committee-name">{{ ucwords(strtolower($student->full_name ?? $participant->user?->name ?? 'Peserta')) }}</div>
-                        <div class="committee-id-badge" style="font-size:9px; letter-spacing:0.8px; margin:3px 0 6px;">REGISTRATION / BIB: &nbsp;{{ $participant->registration_number }}</div>
-
-                        <div class="data-divider"></div>
-
-                        <div style="text-align:left; width:100%; padding:0 4px;">
-                            <table style="width:100%; border-collapse:collapse; font-size:10px; line-height:1.65;">
-                                <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px; vertical-align:top;">Asal Sekolah</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px; vertical-align:top;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $student->school_name ?? '-' }}</td>
-                                </tr>
-                                @if(!empty($student->school_level) || !empty($student->grade))
-                                <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Jenjang &amp; Kelas</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
-                                </tr>
-                                @endif
-                                <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Cabang / Wilayah</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
-                                </tr>
-                                @if(!empty($student->parent_name))
-                                <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Orang Tua / Wali</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $student->parent_name }}</td>
-                                </tr>
-                                @endif
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Sponsor Box (Second Frosted Glass Box) -->
-                    <div class="committee-sponsors-box">
-                        <div class="card-sponsors-wrap">
-                            <div class="sponsors-label">Supported by:</div>
-                            <div class="sponsors-row sponsors-row-1">
-                                <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" title="Telkomsel">
-                                <img src="{{ asset('assets/images/sponsor/telkom.png') }}" alt="Telkom Indonesia" title="Telkom Indonesia">
-                                <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" title="Chickin">
-                                <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="bankaltimtara" title="bankaltimtara">
-                            </div>
-                            <div class="sponsors-row sponsors-row-2">
-                                <img src="{{ asset('assets/images/sponsor/bankbjb.png') }}" alt="bank bjb" title="bank bjb">
-                                <img src="{{ asset('assets/images/sponsor/ybmpln.png') }}" alt="YBM PLN" title="YBM PLN">
-                                <img src="{{ asset('assets/images/sponsor/nurulhidayah.png') }}" alt="Nurul Hidayah" title="Nurul Hidayah">
-                                <img src="{{ asset('assets/images/sponsor/linkaja.png') }}" alt="LinkAja" title="LinkAja">
-                                <img src="{{ asset('assets/images/sponsor/linkaja-syariah.png') }}" alt="LinkAja Syariah" title="LinkAja Syariah">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Official Website URL on Front -->
-                    <div class="card-front-web">www.omatiq.com</div>
-                </div>
-            </div>
-
-            <!-- FOLD GUIDE DIVIDER -->
-            <div class="fold-divider">
-                <div class="fold-label">Garis Lipat Tengah</div>
-            </div>
-
-            <!-- BACK CARD (Right Side in Folding Layout) -->
-            <div class="cut-guide-border">
-                <div class="omatiq-card card-back">
-                    <!-- Decorative Tech Corner Patterns -->
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-top-left" alt="" aria-hidden="true">
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-bottom-right" alt="" aria-hidden="true">
-
-                    <!-- Punch slot for lanyard pass -->
-                    <div class="badge-punch-slot"></div>
-
-                    <!-- Title OMATIQ 2026 -->
-                    <div class="card-back-title-wrap">
-                        <img src="{{ asset('assets/images/Tulisan Omatiq.png') }}" class="card-back-title-img" alt="OMATIQ 2026">
-                    </div>
-
-                    <!-- HD Mascots on Left & Right (Single Instance, Zero Double Image) -->
-                    <img src="{{ asset('assets/images/Zakki Window Hi.png') }}" class="mascot-back-zakki" alt="Zakki">
-                    <img src="{{ asset('assets/images/Amila Window Hi.png') }}" class="mascot-back-amila" alt="Amila">
-
-                    <!-- Centered QR Container -->
-                    <div class="committee-qr-box">
-                        <div class="qr-svg-wrapper">
-                            {!! $qrCodeSvg !!}
-
-                            @if(! $isVerified)
-                            <div class="qr-lock-container">
-                                <div class="qr-void-banner">SECURITY VOID • INACTIVE</div>
-                                <div class="lock-badge-icon">🔒</div>
-                                <div class="lock-badge-title">AKSES TERKUNCI</div>
-                                <div class="lock-badge-subtitle">Menunggu verifikasi pendaftaran oleh Administrator</div>
-                            </div>
-                            @endif
-                        </div>
-                    </div>
-
-                    <!-- Official Website URL -->
-                    <div class="card-back-web">www.omatiq.com</div>
-                </div>
-            </div>
-
-        </div>
+        @include('cards.partials.participant-sheet', [
+            'participant' => $participant,
+            'student' => $student,
+            'qrCodeSvg' => $qrCodeSvg,
+            'isVerified' => $isVerified,
+            'isPdf' => $isPdf ?? false,
+            'isBulk' => false,
+        ])
+        @endif
 
         <!-- Print Instructions Panel -->
         <div class="print-instructions no-print" id="printInstructions">
@@ -1836,7 +1824,7 @@
 
     </main>
 
-    @if(empty($isPdf))
+    @if(empty($isPdf) && empty($isBulk))
     <script>
         (function() {
             // State

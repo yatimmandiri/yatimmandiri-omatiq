@@ -101,6 +101,7 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::resource('olimpiade-schedules', OlimpiadeScheduleController::class)
             ->parameters(['olimpiade-schedules' => 'olimpiadeSchedule']);
 
+        Route::post('participants/bulk-cards', [ParticipantCardController::class, 'bulkPrint'])->name('participants.bulk-cards');
         Route::get('participants/{participant}/card', [ParticipantCardController::class, 'print'])->name('participants.card');
         Route::post('participants/bulk-national-qualify', [ParticipantController::class, 'bulkNationalQualify'])->name('participants.bulk-national-qualify');
         Route::post('participants/{participant}/national-re-register-binaan', [ParticipantController::class, 'nationalReRegisterBinaan'])->name('participants.national-re-register-binaan');
@@ -135,6 +136,7 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::put('pickups/{pickupVehicle}', [PickupController::class, 'update'])->name('pickups.update');
         Route::delete('pickups/{pickupVehicle}', [PickupController::class, 'destroy'])->name('pickups.destroy');
 
+        Route::post('chaperones/bulk-cards', [NationalChaperoneController::class, 'bulkPrintCard'])->name('chaperones.bulk-cards');
         Route::get('chaperones/{chaperone}/card', [NationalChaperoneController::class, 'printCard'])->name('chaperones.card');
         Route::put('chaperones/{chaperone}/verify', [NationalChaperoneController::class, 'verify'])->name('chaperones.verify');
         Route::get('chaperones/teacher-detail/{id}', [NationalChaperoneController::class, 'teacherDetail'])->name('chaperones.teacher-detail');
@@ -145,6 +147,7 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
 
         Route::get('committees/template', [EventCommitteeController::class, 'template'])->name('committees.template');
         Route::post('committees/import', [EventCommitteeController::class, 'import'])->name('committees.import');
+        Route::post('committees/bulk-cards', [EventCommitteeController::class, 'bulkPrintCard'])->name('committees.bulk-cards');
         Route::get('committees/{committee}/card', [EventCommitteeController::class, 'printCard'])->name('committees.card');
         Route::post('committees/bulk-check-in', [EventCommitteeController::class, 'bulkCheckIn'])->name('committees.bulk-check-in');
         Route::put('committees/{committee}/status', [EventCommitteeController::class, 'status'])->name('committees.status');

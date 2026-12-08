@@ -19,7 +19,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { OperationalTopBar } from '@/components/operational-top-bar';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
     AlertTriangle,
@@ -29,15 +30,12 @@ import {
     Check,
     CheckCircle2,
     Loader2,
-    LogOut,
     MapPin,
     MessageCircle,
     Phone,
     QrCode,
-    RefreshCw,
     RotateCcw,
     Search,
-    Settings,
     UserCheck,
     X,
 } from 'lucide-react';
@@ -474,59 +472,13 @@ export default function PickupPortalPage() {
             />
 
             <div className="min-h-screen bg-slate-50 pb-24">
-                {/* Sticky Mobile Top Header */}
-                <header className="sticky top-0 z-20 border-b border-emerald-900/15 bg-[#17524A] text-white shadow-sm">
-                    <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3.5 py-3 sm:px-5">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                                <Bus className="h-5 w-5 text-emerald-100" />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="truncate text-sm font-black tracking-tight">
-                                    Absensi Penjemputan
-                                </p>
-                                <p className="truncate text-[11px] text-emerald-100/90">
-                                    PJ: {auth.user?.name ?? 'Driver'}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                            {isAdministrator && (
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    asChild
-                                    className="h-8 px-2.5 text-xs font-bold"
-                                >
-                                    <Link href="/admin/companies/pickups">
-                                        <Settings className="mr-1 h-3.5 w-3.5" />
-                                        Admin
-                                    </Link>
-                                </Button>
-                            )}
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => router.reload()}
-                                className="h-8 w-8 p-0 text-white hover:bg-white/15 hover:text-white"
-                                title="Muat Ulang Data"
-                            >
-                                <RefreshCw className="h-4 w-4" />
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => router.post('/logout')}
-                                className="h-8 px-2 text-xs font-bold text-white hover:bg-white/15 hover:text-white"
-                                title="Keluar"
-                            >
-                                <LogOut className="mr-1 h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Keluar</span>
-                            </Button>
-                        </div>
-                    </div>
-                </header>
+                <OperationalTopBar
+                    title="Absensi Penjemputan"
+                    subtitle={`PJ: ${auth.user?.name ?? 'Driver'}`}
+                    icon={<Bus className="h-5 w-5 text-emerald-100" />}
+                    adminHref="/admin/companies/pickups"
+                    showAdminLink={isAdministrator}
+                />
 
                 <main className="mx-auto max-w-3xl space-y-4 px-3.5 py-4 sm:px-5">
                     {/* Empty State jika belum ditugaskan ke kendaraan */}

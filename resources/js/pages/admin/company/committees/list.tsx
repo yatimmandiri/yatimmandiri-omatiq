@@ -18,6 +18,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { dashboard } from '@/routes/admin';
+import committees from '@/routes/admin/companies/committees';
+import { submitBulkCardDownload } from '@/utils/bulk-card-download';
 import { confirmDelete, showSuccessAlert, showErrorAlert } from '@/utils/sweetalert';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
@@ -27,6 +29,7 @@ import {
     CheckCircle2,
     ChevronDown,
     Clock,
+    Download,
     Eye,
     FileSpreadsheet,
     Filter,
@@ -432,17 +435,34 @@ export default function ListCommitteesPage() {
                         )}
                     </div>
 
-                    {/* Plan C Bulk Check-In Button */}
-                    <div className="flex items-center gap-2">
+                    {/* Plan C Bulk Action Bar */}
+                    <div className="flex flex-wrap items-center gap-2">
                         {selectedRows.length > 0 && (
-                            <Button
-                                onClick={handleBulkCheckIn}
-                                disabled={isCheckingIn}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20"
-                            >
-                                <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                                Tandai Hadir ({selectedRows.length} Terpilih)
-                            </Button>
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() =>
+                                        submitBulkCardDownload(
+                                            committees.bulkCards().url,
+                                            selectedRows,
+                                            'Panitia',
+                                        )
+                                    }
+                                    className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold text-xs"
+                                >
+                                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                                    Download ID Card ({selectedRows.length})
+                                </Button>
+                                <Button
+                                    onClick={handleBulkCheckIn}
+                                    disabled={isCheckingIn}
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20"
+                                >
+                                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                                    Tandai Hadir ({selectedRows.length} Terpilih)
+                                </Button>
+                            </>
                         )}
                     </div>
                 </div>

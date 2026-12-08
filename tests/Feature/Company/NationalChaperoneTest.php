@@ -10,6 +10,7 @@ use Database\Seeders\UserRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -362,7 +363,11 @@ test('admin can view and print chaperone 3d card', function () {
         ->assertSee('MOJOKERTO')
         ->assertSee('Kartu Tanda Pengenal Pendamping')
         ->assertSee('Kartu Virtual 3D')
-        ->assertSee('Lembar Cetak A4');
+        ->assertSee('Lembar Cetak A4')
+        ->assertSee('assets/images/sponsor.png')
+        ->assertSee('overflow-x: visible !important;', false)
+        ->assertSee('margin: 0 4mm !important;', false)
+        ->assertDontSee('assets/images/sponsor/');
 });
 
 test('public can view verified chaperone 3d card via public route', function () {
@@ -440,4 +445,61 @@ test('chaperone card can be streamed as PDF', function () {
 
     $response->assertOk();
     expect($response->headers->get('content-type'))->toContain('application/pdf');
+});
+
+test('administrator can bulk download selected chaperone id cards and cabang isolation is enforced', function () {
+    Role::firstOrCreate(['name' => 'Cabang', 'guard_name' => 'web']);
+
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $chapVerified = NationalChaperone::create([
+        'created_by' => $admin->id,
+        'name' => 'Pendamping Satu',
+        'nik' => '3515081234560101',
+        'branch' => 'SURABAYA',
+        'source_type' => 'karyawan',
+        'gender' => 'male',
+        'phone' => '081234567891',
+        'status' => 'verified',
+    ]);
+
+    $chapSubmitted = NationalChaperone::create([
+        'created_by' => $admin->id,
+        'name' => 'Pendamping Dua',
+        'nik' => '3515081234560102',
+        'branch' => 'MALANG',
+        'source_type' => 'karyawan',
+        'gender' => 'female',
+        'phone' => '081234567892',
+        'status' => 'submitted',
+    ]);
+
+    $response = $this->actingAs($admin)->post(route('admin.companies.chaperones.bulk-cards'), [
+        'ids' => [$chapVerified->id, $chapSubmitted->id],
+    ]);
+
+    $response->assertOk()
+        ->assertSee('Pendamping Satu')
+        ->assertSee('Pendamping Dua')
+        ->assertSee('Download / Simpan PDF (2)', false)
+        ->assertSee('Cetak Semua');
+
+    expect(substr_count($response->getContent(), 'class="bulk-print-page"'))->toBe(2);
+
+    $cabangSurabaya = User::factory()->create([
+        'email_verified_at' => now(),
+        'branch' => 'SURABAYA',
+    ]);
+    $cabangSurabaya->assignRole('Cabang');
+
+    $this->actingAs($cabangSurabaya)
+        ->post(route('admin.companies.chaperones.bulk-cards'), ['ids' => [$chapSubmitted->id]])
+        ->assertForbidden();
+
+    $this->actingAs($cabangSurabaya)
+        ->post(route('admin.companies.chaperones.bulk-cards'), ['ids' => [$chapVerified->id, $chapSubmitted->id]])
+        ->assertOk()
+        ->assertSee('Pendamping Satu')
+        ->assertDontSee('Pendamping Dua');
 });

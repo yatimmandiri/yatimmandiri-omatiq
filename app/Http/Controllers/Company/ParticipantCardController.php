@@ -53,15 +53,94 @@ class ParticipantCardController extends Controller
             }
         }
 
-        $regNo = $participant->registration_number;
         $wantsNational = $request->query('stage') === 'national' || $request->boolean('national');
         $hasNational = $participant->national !== null;
-        $isNational = $wantsNational || $hasNational;
 
         if ($wantsNational && ! $hasNational) {
             abort(403, 'Peserta belum terdaftar pada Babak Final Nasional.');
         }
 
+        $isPdf = $request->query('format') === 'pdf';
+        $data = array_merge(
+            $this->buildCardPayload($participant, $isPdf, $wantsNational),
+            ['isBulk' => false],
+        );
+
+        if ($isPdf) {
+            $regNo = $participant->registration_number;
+            $pdf = Pdf::loadView('cards.participant-card', $data)
+                ->setPaper('a5', 'portrait');
+
+            return $pdf->stream("Kartu-OMATIQ-{$regNo}.pdf");
+        }
+
+        return view('cards.participant-card', $data);
+    }
+
+    public function bulkPrint(Request $request)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
+            abort(403, 'Anda tidak memiliki akses untuk mengunduh massal kartu peserta.');
+        }
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:150'],
+            'ids.*' => ['integer', 'distinct', 'exists:participants,id'],
+        ]);
+
+        $query = Participant::query()
+            ->with([
+                'olimpiade:id,name,category,event_year',
+                'student:id,full_name,nik,nis,school_name,school_level,grade,photo_path,regency_id,parent_phone,mentor_name,is_binaan',
+                'student.regency:id,name',
+                'mentor:id,name',
+                'user:id,name,email',
+                'national',
+            ])
+            ->whereIn('id', $validated['ids'])
+            ->orderBy('registration_number');
+
+        if ($user->hasRole('Cabang') && ! $user->hasRole('Administrators')) {
+            $userBranch = $user->getBranchName();
+            if (filled($userBranch)) {
+                $query->where('branch', 'like', "%{$userBranch}%");
+            }
+        }
+
+        $participants = $query->get();
+        if ($participants->isEmpty() && $user->hasRole('Cabang') && ! $user->hasRole('Administrators')) {
+            abort(403, 'Anda tidak memiliki akses untuk mengunduh kartu peserta di luar cabang Anda.');
+        }
+
+        $validParticipants = $participants
+            ->reject(fn (Participant $participant) => $participant->status === 'rejected')
+            ->values();
+        $skippedRejectedCount = $participants->count() - $validParticipants->count();
+
+        if ($validParticipants->isEmpty()) {
+            return back()->with('error', 'Tidak ada data peserta yang memenuhi syarat untuk diunduh.');
+        }
+
+        $bulkCards = $validParticipants
+            ->map(fn (Participant $participant) => $this->buildCardPayload($participant))
+            ->all();
+
+        $firstCard = $bulkCards[0];
+
+        return view('cards.participant-card', array_merge($firstCard, [
+            'isBulk' => true,
+            'bulkCards' => $bulkCards,
+            'skippedRejectedCount' => $skippedRejectedCount,
+            'isPdf' => false,
+        ]));
+    }
+
+    private function buildCardPayload(Participant $participant, bool $isPdf = false, bool $wantsNational = false): array
+    {
+        $regNo = $participant->registration_number;
+        $hasNational = $participant->national !== null;
+        $isNational = $wantsNational || $hasNational;
         $isNationalVerified = $hasNational && $participant->national->status === 'verified';
         $isVerified = $isNational ? $isNationalVerified : ($participant->status === 'verified');
 
@@ -70,21 +149,7 @@ class ParticipantCardController extends Controller
         $qrCodeSvg = $this->barcodeService->generateQrCodeSvg($verifyUrl, size: 180, color: $qrCodeColor);
         $barcodeSvg = $this->barcodeService->generateCode128Svg($regNo, height: 28, barWidth: 1.1, color: $qrCodeColor);
 
-        $isPdf = $request->query('format') === 'pdf';
-
-        $sponsors = [
-            ['name' => 'Telkomsel', 'file' => 'telkomsel.png'],
-            ['name' => 'Telkom Indonesia', 'file' => 'telkom.png'],
-            ['name' => 'Chickin', 'file' => 'chickin.png'],
-            ['name' => 'Bank Al-Timtara', 'file' => 'bankaltimtara.png'],
-            ['name' => 'Bank BJB', 'file' => 'bankbjb.png'],
-            ['name' => 'YBM PLN', 'file' => 'ybmpln.png'],
-            ['name' => 'Nurul Hidayah', 'file' => 'nurulhidayah.png'],
-            ['name' => 'LinkAja', 'file' => 'linkaja.png'],
-            ['name' => 'LinkAja Syariah', 'file' => 'linkaja-syariah.png'],
-        ];
-
-        $data = [
+        return [
             'participant' => $participant,
             'student' => $participant->student,
             'qrCodeSvg' => $qrCodeSvg,
@@ -93,16 +158,6 @@ class ParticipantCardController extends Controller
             'isPdf' => $isPdf,
             'isNational' => $isNational,
             'isVerified' => $isVerified,
-            'sponsors' => $sponsors,
         ];
-
-        if ($request->query('format') === 'pdf') {
-            $pdf = Pdf::loadView('cards.participant-card', $data)
-                ->setPaper('a5', 'portrait');
-
-            return $pdf->stream("Kartu-OMATIQ-{$regNo}.pdf");
-        }
-
-        return view('cards.participant-card', $data);
     }
 }
