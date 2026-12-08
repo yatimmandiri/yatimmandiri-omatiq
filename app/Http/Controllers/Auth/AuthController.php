@@ -33,6 +33,11 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
+        $user = $request->user();
+        if ($user?->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
+            return redirect()->intended(route('pickup.portal', absolute: false));
+        }
+
         return redirect()->intended(route('admin.dashboard', absolute: false));
     }
 
@@ -58,6 +63,11 @@ class AuthController extends Controller
         Auth::login($user);
 
         $request->session()->regenerate();
+
+        $user = $request->user();
+        if ($user?->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
+            return redirect()->intended(route('pickup.portal', absolute: false));
+        }
 
         return redirect()->intended(route('admin.dashboard', absolute: false));
     }

@@ -414,3 +414,26 @@ test('non administrator cannot call chaperone or committee reset endpoints', fun
         ->post(route('admin.companies.national-monitoring.committees.reset-checkin', $committee))
         ->assertForbidden();
 });
+
+test('monitoring nasional menerima daftar pos resmi dan pos kustom sesuai urutan aktif', function () {
+    $this->actingAs($this->admin)->post(route('home.verification.custom-pos.store'), [
+        'key' => 'custom_vip_lounge',
+        'label' => 'VIP Lounge',
+    ])->assertSessionHas('success');
+
+    $this->actingAs($this->admin)->put(route('home.verification.pos-order.update'), [
+        'order' => ['custom_vip_lounge', 'venue_lomba'],
+    ])->assertSessionHas('success');
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.companies.national-monitoring.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('orderedCheckpoints.0.key', 'custom_vip_lounge')
+            ->where('orderedCheckpoints.0.order', 1)
+            ->where('orderedCheckpoints.0.is_custom', true)
+            ->where('orderedCheckpoints.1.key', 'venue_lomba')
+            ->where('orderedCheckpoints.1.order', 2)
+            ->has('checkpoints.custom_vip_lounge')
+        );
+});

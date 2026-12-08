@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\VipInvitationMail;
 use App\Mail\VipPassTicketMail;
 use App\Models\Company\EventGuest;
 use App\Models\Core\User;
@@ -447,4 +448,57 @@ test('guest getData endpoint respects perPage, sorting and page parameters from 
     $res25->assertOk();
     expect($res25->json('per_page'))->toBe(25)
         ->and(count($res25->json('data')))->toBe(25);
+});
+
+test('undangan, halaman rsvp, dan email vip menampilkan urutan rundown vip terbaru', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $vip = EventGuest::create([
+        'code' => 'INV-00201',
+        'name' => 'Tamu VIP Rundown',
+        'category' => 'vip',
+        'email' => 'vip.rundown@omatiq.test',
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $expectedVipRundown = [
+        'Pembukaan & Sambutan (08.00-09.00 WIB)',
+        "Grand Final Al-Qur'an (09.00-11.00 WIB)",
+        'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+        'Grand Final Matematika (13.30-14.30 WIB)',
+        'Pengumuman Pemenang (14.30-15.00 WIB)',
+    ];
+
+    // 1. Undangan cetak / HTML
+    $invitationHtml = $this->actingAs($admin)
+        ->get(route('admin.companies.guests.invitation', $vip))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Pembukaan &amp; Sambutan (08.00-09.00 WIB)',
+            'Grand Final Al-Qur&#039;an (09.00-11.00 WIB)',
+            'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+            'Grand Final Matematika (13.30-14.30 WIB)',
+            'Pengumuman Pemenang (14.30-15.00 WIB)',
+        ], false)
+        ->getContent();
+
+    expect($invitationHtml)->not->toContain('Grand Final Matematika (11.00-12.30 WIB)')
+        ->and($invitationHtml)->not->toContain('Sholawat dan Senandung Islami bersama Haddad Alwi (13.30-14.30 WIB)');
+
+    // 2. Halaman konfirmasi RSVP Inertia props
+    $this->get(route('home.guest.rsvp', ['identifier' => $vip->rsvp_token]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('rundown', $expectedVipRundown)
+        );
+
+    // 3. Email undangan VIP
+    $mailable = new VipInvitationMail($vip);
+    $renderedMail = $mailable->render();
+
+    expect($renderedMail)
+        ->toContain('Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)')
+        ->toContain('Grand Final Matematika (13.30-14.30 WIB)');
 });

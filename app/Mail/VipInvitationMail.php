@@ -39,6 +39,7 @@ class VipInvitationMail extends Mailable
                 'eventVenue' => $isPress
                     ? 'Lobby Abdurrahman Saleh RRI, Jl. Medan Merdeka Barat, Kec. Gambir, Jakarta Pusat'
                     : 'Auditorium Abdurrahman Saleh RRI, Jl. Medan Merdeka Barat, Kec. Gambir, Jakarta Pusat',
+                'rundownItems' => EventGuest::rundownItems($isPress),
             ],
         );
     }
