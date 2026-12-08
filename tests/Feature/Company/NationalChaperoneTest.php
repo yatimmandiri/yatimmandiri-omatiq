@@ -362,7 +362,11 @@ test('admin can view and print chaperone 3d card', function () {
         ->assertSee('MOJOKERTO')
         ->assertSee('Kartu Tanda Pengenal Pendamping')
         ->assertSee('Kartu Virtual 3D')
-        ->assertSee('Lembar Cetak A4');
+        ->assertSee('Lembar Cetak A4')
+        ->assertSee('assets/images/sponsor.png')
+        ->assertSee('overflow-x: visible !important;', false)
+        ->assertSee('margin: 0 4mm !important;', false)
+        ->assertDontSee('assets/images/sponsor/');
 });
 
 test('public can view verified chaperone 3d card via public route', function () {

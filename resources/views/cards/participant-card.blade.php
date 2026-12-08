@@ -525,11 +525,20 @@
             flex-shrink: 0;
         }
 
-        /* Front & Back Background Templates (Menggunakan bg-peserta.png dengan adaptasi gradasi) */
+        /* Front & Back Background Templates (Gradiasi biru laut 70% dari bawah ke 30% di atas di atas bg-peserta.png) */
         .card-front, .card-back {
-            background-color: #ffffff;
+            background-color: #dcfdf6;
             background-image:
-                linear-gradient(180deg, #ffffff 0%, #ffffff 18%, rgba(255, 255, 255, 0.4) 38%, rgba(255, 255, 255, 0) 52%),
+                linear-gradient(
+                    180deg,
+                    #ffffff 0%,
+                    rgba(255, 255, 255, 0.94) 10%,
+                    rgba(235, 255, 253, 0.86) 22%,
+                    rgba(225, 255, 250, 0.92) 30%,
+                    rgba(220, 253, 246, 0.94) 52%,
+                    rgba(220, 253, 246, 0.58) 64%,
+                    rgba(220, 253, 246, 0) 76%
+                ),
                 url("{{ asset('assets/images/bg-peserta.png') }}");
             background-repeat: no-repeat;
             background-position: center bottom;
@@ -649,7 +658,7 @@
         /* Front: Transparent Frosted Glass Committee Data Box (ID & Biodata) */
         .committee-data-box {
             position: absolute;
-            top: 308px;
+            top: 300px;
             left: 50%;
             transform: translateX(-50%);
             width: 90%;
@@ -664,14 +673,48 @@
             justify-content: center;
             align-items: center;
             text-align: center;
-            padding: 16px 14px 14px;
+            padding: 13px 14px 11px;
             box-shadow: 0 10px 30px rgba(4, 47, 46, 0.16), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+        }
+
+        .participant-info-wrap {
+            text-align: left;
+            width: 100%;
+            padding: 0 4px;
+        }
+
+        .participant-info-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
+        .participant-info-table td {
+            color: #065f46;
+            vertical-align: top;
+        }
+
+        .participant-info-table td.info-label {
+            font-weight: 700;
+            white-space: nowrap;
+            padding-right: 4px;
+        }
+
+        .participant-info-table td.info-colon {
+            font-weight: 600;
+            padding: 0 4px;
+            width: 10px;
+        }
+
+        .participant-info-table td.info-value {
+            font-weight: 600;
         }
 
         /* Front: Sponsor Box (Second Frosted Glass Box below Data Box) */
         .committee-sponsors-box {
             position: absolute;
-            bottom: 32px;
+            bottom: 28px;
             left: 50%;
             transform: translateX(-50%);
             width: 90%;
@@ -685,7 +728,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 8px 10px 8px;
+            padding: 6px 10px;
             box-shadow: 0 10px 30px rgba(4, 47, 46, 0.16), inset 0 1px 2px rgba(255, 255, 255, 0.8);
         }
 
@@ -782,34 +825,20 @@
             opacity: 0.9;
         }
 
-        .sponsors-row {
+        .sponsors-banner {
             display: flex;
             align-items: center;
             justify-content: center;
             width: 100%;
         }
 
-        .sponsors-row-1 {
-            gap: 7px;
-            margin-bottom: 3px;
-        }
-
-        .sponsors-row-1 img {
-            max-height: 32px;
-            max-width: 48px;
+        .sponsors-banner-img {
+            display: block;
             width: auto;
-            object-fit: contain;
-            filter: contrast(1.05);
-        }
-
-        .sponsors-row-2 {
-            gap: 6px;
-        }
-
-        .sponsors-row-2 img {
-            max-height: 32px;
-            max-width: 36px;
-            width: auto;
+            max-width: min(100%, 284px);
+            max-height: 70px;
+            height: auto;
+            margin: 0 auto;
             object-fit: contain;
             filter: contrast(1.05);
         }
@@ -1154,6 +1183,8 @@
                 justify-content: center !important;
                 align-items: center !important;
                 width: 100% !important;
+                overflow: visible !important;
+                overflow-x: visible !important;
                 page-break-inside: avoid !important;
             }
 
@@ -1197,9 +1228,18 @@
 
 
             .card-front, .card-back {
-                background-color: #ffffff !important;
+                background-color: #dcfdf6 !important;
                 background-image:
-                    linear-gradient(180deg, #ffffff 0%, #ffffff 18%, rgba(255, 255, 255, 0.4) 38%, rgba(255, 255, 255, 0) 52%),
+                    linear-gradient(
+                        180deg,
+                        #ffffff 0%,
+                        rgba(255, 255, 255, 0.94) 10%,
+                        rgba(235, 255, 253, 0.86) 22%,
+                        rgba(225, 255, 250, 0.92) 30%,
+                        rgba(220, 253, 246, 0.94) 52%,
+                        rgba(220, 253, 246, 0.58) 64%,
+                        rgba(220, 253, 246, 0) 76%
+                    ),
                     url("{{ asset('assets/images/bg-peserta.png') }}") !important;
                 background-repeat: no-repeat !important;
                 background-position: center bottom !important;
@@ -1282,10 +1322,24 @@
             }
 
             .committee-data-box {
-                top: 71mm !important;
+                top: 68mm !important;
                 width: 78mm !important;
-                padding: 3.5mm 2.5mm 3mm !important;
+                padding: 3mm 2.5mm 2.5mm !important;
                 border-radius: 4.5mm !important;
+            }
+
+            .participant-info-wrap {
+                padding: 0 1mm !important;
+            }
+
+            .participant-info-table {
+                font-size: 6.2pt !important;
+                line-height: 1.4 !important;
+            }
+
+            .participant-info-table td.info-colon {
+                padding: 0 0.8mm !important;
+                width: 2.2mm !important;
             }
 
             .card-mascot-corner {
@@ -1323,9 +1377,9 @@
 
             /* Sponsor box print overrides */
             .committee-sponsors-box {
-                bottom: 8mm !important;
+                bottom: 7mm !important;
                 width: 78mm !important;
-                padding: 2mm 2.5mm !important;
+                padding: 1.5mm 2.5mm !important;
                 border-radius: 4mm !important;
             }
 
@@ -1334,23 +1388,11 @@
                 margin-bottom: 0.8mm !important;
             }
 
-            .sponsors-row-1 {
-                gap: 1.8mm !important;
-                margin-bottom: 0.8mm !important;
-            }
-
-            .sponsors-row-1 img {
-                max-height: 7mm !important;
-                max-width: 13mm !important;
-            }
-
-            .sponsors-row-2 {
-                gap: 1.5mm !important;
-            }
-
-            .sponsors-row-2 img {
-                max-height: 7mm !important;
-                max-width: 11mm !important;
+            .sponsors-banner-img {
+                max-width: 65.6mm !important;
+                max-height: 16.2mm !important;
+                width: auto !important;
+                height: auto !important;
             }
 
             .card-front-web {
@@ -1416,6 +1458,12 @@
         'umum' => 'status-umum',
         default => 'status-yatim',
     };
+    $competitionBranch = collect([
+        $participant->olimpiade?->name ?? null,
+        $participant->olimpiade?->category ?? null,
+    ])
+        ->map(fn ($value) => is_string($value) ? trim($value) : '')
+        ->first(fn ($value) => $value !== '') ?? '-';
 @endphp
 
     @if(empty($isPdf))
@@ -1532,32 +1580,30 @@
 
                                     <div class="data-divider"></div>
 
-                                    <div style="text-align:left; width:100%; padding:0 4px;">
-                                        <table style="width:100%; border-collapse:collapse; font-size:10px; line-height:1.65;">
+                                    <div class="participant-info-wrap">
+                                        <table class="participant-info-table">
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px; vertical-align:top;">Asal Sekolah</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px; vertical-align:top;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $student->school_name ?? '-' }}</td>
+                                                <td class="info-label">Asal Sekolah</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ filled($student->school_name ?? null) ? $student->school_name : '-' }}</td>
                                             </tr>
                                             @if(!empty($student->school_level) || !empty($student->grade))
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Jenjang &amp; Kelas</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
+                                                <td class="info-label">Jenjang &amp; Kelas</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
                                             </tr>
                                             @endif
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Cabang / Wilayah</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
+                                                <td class="info-label">Cabang / Wilayah</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
                                             </tr>
-                                            @if(!empty($student->parent_name))
                                             <tr>
-                                                <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Orang Tua / Wali</td>
-                                                <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                                <td style="color:#065f46; font-weight:600;">{{ $student->parent_name }}</td>
+                                                <td class="info-label">Bidang Lomba</td>
+                                                <td class="info-colon">:</td>
+                                                <td class="info-value">{{ $competitionBranch }}</td>
                                             </tr>
-                                            @endif
                                         </table>
                                     </div>
                                 </div>
@@ -1566,18 +1612,8 @@
                                 <div class="committee-sponsors-box">
                                     <div class="card-sponsors-wrap">
                                         <div class="sponsors-label">Supported by:</div>
-                                        <div class="sponsors-row sponsors-row-1">
-                                            <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" title="Telkomsel">
-                                            <img src="{{ asset('assets/images/sponsor/telkom.png') }}" alt="Telkom Indonesia" title="Telkom Indonesia">
-                                            <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" title="Chickin">
-                                            <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="bankaltimtara" title="bankaltimtara">
-                                        </div>
-                                        <div class="sponsors-row sponsors-row-2">
-                                            <img src="{{ asset('assets/images/sponsor/bankbjb.png') }}" alt="bank bjb" title="bank bjb">
-                                            <img src="{{ asset('assets/images/sponsor/ybmpln.png') }}" alt="YBM PLN" title="YBM PLN">
-                                            <img src="{{ asset('assets/images/sponsor/nurulhidayah.png') }}" alt="Nurul Hidayah" title="Nurul Hidayah">
-                                            <img src="{{ asset('assets/images/sponsor/linkaja.png') }}" alt="LinkAja" title="LinkAja">
-                                            <img src="{{ asset('assets/images/sponsor/linkaja-syariah.png') }}" alt="LinkAja Syariah" title="LinkAja Syariah">
+                                        <div class="sponsors-banner">
+                                            <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor OMATIQ" class="sponsors-banner-img">
                                         </div>
                                     </div>
                                 </div>
@@ -1717,32 +1753,30 @@
 
                         <div class="data-divider"></div>
 
-                        <div style="text-align:left; width:100%; padding:0 4px;">
-                            <table style="width:100%; border-collapse:collapse; font-size:10px; line-height:1.65;">
+                        <div class="participant-info-wrap">
+                            <table class="participant-info-table">
                                 <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px; vertical-align:top;">Asal Sekolah</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px; vertical-align:top;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $student->school_name ?? '-' }}</td>
+                                    <td class="info-label">Asal Sekolah</td>
+                                    <td class="info-colon">:</td>
+                                    <td class="info-value">{{ filled($student->school_name ?? null) ? $student->school_name : '-' }}</td>
                                 </tr>
                                 @if(!empty($student->school_level) || !empty($student->grade))
                                 <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Jenjang &amp; Kelas</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
+                                    <td class="info-label">Jenjang &amp; Kelas</td>
+                                    <td class="info-colon">:</td>
+                                    <td class="info-value">{{ $student->school_level ?? 'SD/MI' }} &bull; Kelas {{ $student->grade ?? '-' }}</td>
                                 </tr>
                                 @endif
                                 <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Cabang / Wilayah</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
+                                    <td class="info-label">Cabang / Wilayah</td>
+                                    <td class="info-colon">:</td>
+                                    <td class="info-value">{{ $participant->branch ?? $student->regency?->name ?? 'Pusat' }}</td>
                                 </tr>
-                                @if(!empty($student->parent_name))
                                 <tr>
-                                    <td style="color:#065f46; font-weight:700; white-space:nowrap; padding-right:4px;">Orang Tua / Wali</td>
-                                    <td style="color:#065f46; font-weight:600; padding:0 4px;">:</td>
-                                    <td style="color:#065f46; font-weight:600;">{{ $student->parent_name }}</td>
+                                    <td class="info-label">Bidang Lomba</td>
+                                    <td class="info-colon">:</td>
+                                    <td class="info-value">{{ $competitionBranch }}</td>
                                 </tr>
-                                @endif
                             </table>
                         </div>
                     </div>
@@ -1751,18 +1785,8 @@
                     <div class="committee-sponsors-box">
                         <div class="card-sponsors-wrap">
                             <div class="sponsors-label">Supported by:</div>
-                            <div class="sponsors-row sponsors-row-1">
-                                <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" title="Telkomsel">
-                                <img src="{{ asset('assets/images/sponsor/telkom.png') }}" alt="Telkom Indonesia" title="Telkom Indonesia">
-                                <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" title="Chickin">
-                                <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="bankaltimtara" title="bankaltimtara">
-                            </div>
-                            <div class="sponsors-row sponsors-row-2">
-                                <img src="{{ asset('assets/images/sponsor/bankbjb.png') }}" alt="bank bjb" title="bank bjb">
-                                <img src="{{ asset('assets/images/sponsor/ybmpln.png') }}" alt="YBM PLN" title="YBM PLN">
-                                <img src="{{ asset('assets/images/sponsor/nurulhidayah.png') }}" alt="Nurul Hidayah" title="Nurul Hidayah">
-                                <img src="{{ asset('assets/images/sponsor/linkaja.png') }}" alt="LinkAja" title="LinkAja">
-                                <img src="{{ asset('assets/images/sponsor/linkaja-syariah.png') }}" alt="LinkAja Syariah" title="LinkAja Syariah">
+                            <div class="sponsors-banner">
+                                <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor OMATIQ" class="sponsors-banner-img">
                             </div>
                         </div>
                     </div>

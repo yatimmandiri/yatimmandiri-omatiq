@@ -267,7 +267,11 @@ test('administrator and public can render virtual 3D committee pass card', funct
         ->assertSee('Koordinator Acara')
         ->assertSee('CREW-00001')
         ->assertSee('Kartu Virtual 3D')
-        ->assertSee('Lembar Cetak A4');
+        ->assertSee('Lembar Cetak A4')
+        ->assertSee('assets/images/sponsor.png', false)
+        ->assertDontSee('assets/images/sponsor/', false)
+        ->assertSee('overflow-x: visible !important;', false)
+        ->assertSee('margin: 0 4mm !important;', false);
 
     // Public view by code
     $publicResponse = $this->get(route('home.committee.card', ['identifier' => 'CREW-00001']));

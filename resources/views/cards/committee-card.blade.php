@@ -737,34 +737,20 @@
             opacity: 0.9;
         }
 
-        .sponsors-row {
+        .sponsors-banner {
             display: flex;
             align-items: center;
             justify-content: center;
             width: 100%;
         }
 
-        .sponsors-row-1 {
-            gap: 7px;
-            margin-bottom: 3.5px;
-        }
-
-        .sponsors-row-1 img {
-            max-height: 40px;
-            max-width: 52px;
+        .sponsors-banner-img {
+            display: block;
             width: auto;
-            object-fit: contain;
-            filter: contrast(1.05);
-        }
-
-        .sponsors-row-2 {
-            gap: 6px;
-        }
-
-        .sponsors-row-2 img {
-            max-height: 40px;
-            max-width: 40px;
-            width: auto;
+            max-width: min(100%, 284px);
+            max-height: 70px;
+            height: auto;
+            margin: 0 auto;
             object-fit: contain;
             filter: contrast(1.05);
         }
@@ -1110,6 +1096,8 @@
                 justify-content: center !important;
                 align-items: center !important;
                 width: 100% !important;
+                overflow: visible !important;
+                overflow-x: visible !important;
                 page-break-inside: avoid !important;
             }
 
@@ -1249,23 +1237,11 @@
                 margin-bottom: 0.8mm !important;
             }
 
-            .sponsors-row-1 {
-                gap: 1.8mm !important;
-                margin-bottom: 0.8mm !important;
-            }
-
-            .sponsors-row-1 img {
-                max-height: 8mm !important;
-                max-width: 14mm !important;
-            }
-
-            .sponsors-row-2 {
-                gap: 1.5mm !important;
-            }
-
-            .sponsors-row-2 img {
-                max-height: 8mm !important;
-                max-width: 12mm !important;
+            .sponsors-banner-img {
+                max-width: 65.6mm !important;
+                max-height: 16.2mm !important;
+                width: auto !important;
+                height: auto !important;
             }
 
             .card-front-web {
@@ -1449,18 +1425,8 @@
                                     <!-- HD Sponsors -->
                                     <div class="card-sponsors-wrap">
                                         <div class="sponsors-label">Supported by:</div>
-                                        <div class="sponsors-row sponsors-row-1">
-                                            <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" title="Telkomsel">
-                                            <img src="{{ asset('assets/images/sponsor/telkom.png') }}" alt="Telkom Indonesia" title="Telkom Indonesia">
-                                            <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" title="Chickin">
-                                            <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="bankaltimtara" title="bankaltimtara">
-                                        </div>
-                                        <div class="sponsors-row sponsors-row-2">
-                                            <img src="{{ asset('assets/images/sponsor/bankbjb.png') }}" alt="bank bjb" title="bank bjb">
-                                            <img src="{{ asset('assets/images/sponsor/ybmpln.png') }}" alt="YBM PLN" title="YBM PLN">
-                                            <img src="{{ asset('assets/images/sponsor/nurulhidayah.png') }}" alt="Nurul Hidayah" title="Nurul Hidayah">
-                                            <img src="{{ asset('assets/images/sponsor/linkaja.png') }}" alt="LinkAja" title="LinkAja">
-                                            <img src="{{ asset('assets/images/sponsor/linkaja-syariah.png') }}" alt="LinkAja Syariah" title="LinkAja Syariah">
+                                        <div class="sponsors-banner">
+                                            <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor OMATIQ" class="sponsors-banner-img">
                                         </div>
                                     </div>
                                 </div>
@@ -1611,18 +1577,8 @@
                         <!-- HD Sponsors -->
                         <div class="card-sponsors-wrap">
                             <div class="sponsors-label">Supported by:</div>
-                            <div class="sponsors-row sponsors-row-1">
-                                <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" title="Telkomsel">
-                                <img src="{{ asset('assets/images/sponsor/telkom.png') }}" alt="Telkom Indonesia" title="Telkom Indonesia">
-                                <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" title="Chickin">
-                                <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="bankaltimtara" title="bankaltimtara">
-                            </div>
-                            <div class="sponsors-row sponsors-row-2">
-                                <img src="{{ asset('assets/images/sponsor/bankbjb.png') }}" alt="bank bjb" title="bank bjb">
-                                <img src="{{ asset('assets/images/sponsor/ybmpln.png') }}" alt="YBM PLN" title="YBM PLN">
-                                <img src="{{ asset('assets/images/sponsor/nurulhidayah.png') }}" alt="Nurul Hidayah" title="Nurul Hidayah">
-                                <img src="{{ asset('assets/images/sponsor/linkaja.png') }}" alt="LinkAja" title="LinkAja">
-                                <img src="{{ asset('assets/images/sponsor/linkaja-syariah.png') }}" alt="LinkAja Syariah" title="LinkAja Syariah">
+                            <div class="sponsors-banner">
+                                <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor OMATIQ" class="sponsors-banner-img">
                             </div>
                         </div>
                     </div>

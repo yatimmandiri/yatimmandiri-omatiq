@@ -223,3 +223,50 @@ test('participant card renders correct badge pill status class based on social_s
     ['umum', 'status-umum'],
     [null, 'status-yatim'],
 ]);
+
+test('participant card renders unified sponsor banner and print fold spacing without horizontal overflow', function () {
+    $participant = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-SPONSOR01',
+        'status' => 'verified',
+    ]);
+
+    $response = $this->get(route('home.registration.card', $participant->registration_number));
+    $response->assertOk()
+        ->assertSee('assets/images/sponsor.png', false)
+        ->assertDontSee('assets/images/sponsor/', false)
+        ->assertSee('overflow-x: visible !important;', false)
+        ->assertSee('margin: 0 4mm !important;', false)
+        ->assertSee('background-color: #dcfdf6;', false)
+        ->assertSee('rgba(225, 255, 250, 0.92) 30%', false);
+});
+
+test('participant card displays competition branch (Bidang Lomba) instead of Orang Tua / Wali on both card faces', function () {
+    $quranOlimpiade = Olimpiade::factory()->create([
+        'name' => "Olimpiade Al-Qur'an",
+        'category' => "Al-Qur'an",
+        'event_year' => 2026,
+        'status' => true,
+    ]);
+
+    $participant = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $quranOlimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-BRANCH01',
+        'status' => 'verified',
+        'guardian_signature_name' => 'Nama Wali Lama',
+    ]);
+
+    $response = $this->get(route('home.registration.card', $participant->registration_number));
+    $response->assertOk()
+        ->assertSee('Bidang Lomba')
+        ->assertSee("Olimpiade Al-Qur'an")
+        ->assertDontSee('Orang Tua / Wali')
+        ->assertDontSee('Nama Wali Lama');
+
+    expect(substr_count($response->getContent(), 'Bidang Lomba'))->toBe(2)
+        ->and(substr_count($response->getContent(), e("Olimpiade Al-Qur'an")))->toBe(2);
+});

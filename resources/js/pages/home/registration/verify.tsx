@@ -44,6 +44,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { confirmAction } from '@/utils/sweetalert';
 import { Button } from '@/components/ui/button';
+import { OperationalTopBar } from '@/components/operational-top-bar';
 import {
     Dialog,
     DialogContent,
@@ -1203,7 +1204,18 @@ export default function UniversalVerifyPage({
     committee: propCommittee,
     guest: propGuest,
 }: VerifyProps) {
-    const { flash, errors: pageErrors } = usePage().props as unknown as {
+    const {
+        auth,
+        flash,
+        errors: pageErrors,
+    } = usePage().props as unknown as {
+        auth?: {
+            user?: {
+                id: number;
+                name: string;
+                email?: string | null;
+            } | null;
+        };
         flash?: {
             success?: string | null;
             error?: string | null;
@@ -2295,8 +2307,16 @@ export default function UniversalVerifyPage({
         <>
             <Head title={pageTitle || 'Universal Gate Terminal OMATIQ'} />
 
+            <OperationalTopBar
+                title="Verifikasi Akses Venue"
+                subtitle={`Petugas: ${auth?.user?.name ?? (isAdministrator ? 'Administrator' : 'Verifikator')}`}
+                icon={<ShieldCheck className="h-5 w-5 text-emerald-100" />}
+                adminHref="/admin/companies/national-monitoring"
+                showAdminLink={isAdministrator}
+            />
+
             <div
-                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-3 pt-20 ${activeEntity?.consumption ? 'pb-40 sm:pb-32' : 'pb-20 sm:pb-24'} sm:px-6 sm:pt-24 lg:px-8`}
+                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-3 pt-4 ${activeEntity?.consumption ? 'pb-36 sm:pb-24' : 'pb-12 sm:pb-16'} sm:px-6 sm:pt-6 lg:px-8`}
             >
                 {/* Background ambient lighting */}
                 <div className="pointer-events-none absolute -top-20 left-1/2 h-[500px] w-[500px] -translate-x-1/2 rounded-full bg-[#17524A]/10 blur-3xl sm:w-[800px]" />
@@ -2304,22 +2324,18 @@ export default function UniversalVerifyPage({
                 <div className="pointer-events-none absolute bottom-10 -left-20 h-80 w-80 rounded-full bg-[#22C55E]/10 blur-3xl" />
 
                 <div className="relative mx-auto max-w-3xl">
-                    {/* Header Seal / Logo */}
-                    <div className="mb-6 text-center">
-                        <div className="inline-flex items-center gap-2 rounded-full border border-[#17524A]/20 bg-white/80 px-4 py-1.5 text-xs font-black tracking-wider text-[#17524A] uppercase shadow-sm backdrop-blur-md">
-                            <ShieldCheck className="h-4 w-4 text-[#17524A]" />
+                    {/* Header Ringkas (Padat di mobile agar POS/Gate & Scanner langsung terlihat) */}
+                    <div className="mb-3 text-center sm:mb-5">
+                        <div className="hidden items-center gap-1.5 rounded-full border border-[#17524A]/20 bg-white/80 px-3 py-1 text-[11px] font-black tracking-wider text-[#17524A] uppercase shadow-xs backdrop-blur-md sm:inline-flex">
+                            <ShieldCheck className="h-3.5 w-3.5 text-[#17524A]" />
                             Official Venue Gate Terminal &bull; OMATIQ 2026
                         </div>
-                        <h1 className="mt-3 text-2xl font-black text-[#0f172a] sm:text-4xl">
-                            Pintu Masuk & Verifikasi Akses Venue
+                        <h1 className="text-lg font-black tracking-tight text-[#0f172a] sm:mt-2 sm:text-2xl">
+                            Pintu Masuk &amp; Verifikasi Akses Venue
                         </h1>
-                        <p className="mx-auto mt-2 max-w-lg text-sm text-[#64748b]">
-                            Satu terminal terpadu untuk pemindaian lanyard pass
-                            seluruh entitas:{' '}
-                            <strong>
-                                Peserta, Pendamping, Panitia, dan Tamu Undangan
-                            </strong>
-                            .
+                        <p className="mx-auto mt-1 hidden max-w-lg text-xs text-[#64748b] sm:block">
+                            Pemindaian terpadu untuk Peserta, Pendamping,
+                            Panitia, dan Tamu Undangan.
                         </p>
                     </div>
 
@@ -3608,15 +3624,6 @@ export default function UniversalVerifyPage({
                                         </>
                                     );
                                 })()}
-
-                            {/* Trust Footer */}
-                            <div className="border-t border-slate-100 bg-slate-50/80 px-6 py-4 text-center text-xs text-slate-500">
-                                <span className="font-bold text-[#17524A]">
-                                    🔒 Verifikasi Terpadu Venue OMATIQ
-                                </span>{' '}
-                                &bull; Terhubung secara live ke basis data
-                                event.
-                            </div>
                         </div>
                     ) : (
                         /* Not Found / Standby State */

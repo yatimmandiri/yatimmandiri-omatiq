@@ -727,7 +727,7 @@
             margin: 6px auto 5px;
         }
 
-        /* Front: Sponsors Bar (HD Assets) */
+        /* Front: Sponsors Bar (Unified HD Asset) */
         .card-sponsors-wrap {
             display: flex;
             flex-direction: column;
@@ -747,21 +747,21 @@
             opacity: 0.9;
         }
 
-        .sponsors-grid {
+        .sponsors-banner-wrap {
             display: flex;
             align-items: center;
             justify-content: center;
-            flex-wrap: wrap;
-            gap: 6px 10px;
-            max-width: 95%;
+            width: 100%;
+            padding: 0 2px;
         }
 
-        .sponsor-logo {
-            height: 14px;
-            width: auto;
-            max-width: 58px;
+        .sponsor-banner-img {
+            display: block;
+            width: 100%;
+            max-width: 284px;
+            height: auto;
+            max-height: 70px;
             object-fit: contain;
-            filter: contrast(1.05);
         }
 
         /* Front: Official Website URL at Bottom */
@@ -1098,6 +1098,7 @@
                 margin: 0 !important;
                 min-height: auto !important;
                 display: block !important;
+                overflow: visible !important;
             }
 
             .toolbar, .status-banner, .virtual-stage, .sheet-sub-toolbar, .print-instruction-note {
@@ -1117,8 +1118,12 @@
                 border: 1px dashed #94a3b8 !important;
                 border-radius: 0 !important;
                 box-shadow: none !important;
+                box-sizing: content-box !important;
                 background: #ffffff !important;
-                width: 172mm !important;
+                width: fit-content !important;
+                max-width: none !important;
+                overflow: visible !important;
+                overflow-x: visible !important;
                 display: flex !important;
                 flex-direction: row !important;
                 justify-content: center !important;
@@ -1131,13 +1136,17 @@
                 width: 0 !important;
                 height: 136.5mm !important;
                 border-left: 1px dashed #64748b !important;
-                margin: 0 !important;
+                margin: 0 4mm !important;
+                position: relative !important;
+                z-index: 10 !important;
                 display: flex !important;
             }
 
             .fold-label {
-                font-size: 5.5pt !important;
-                padding: 2px 4px !important;
+                font-size: 6pt !important;
+                padding: 1mm 2mm !important;
+                background: #f8fafc !important;
+                z-index: 11 !important;
             }
 
             /* Exact Standard Event Lanyard Size: 86mm x 136.5mm */
@@ -1257,13 +1266,15 @@
                 margin-bottom: 0.9mm !important;
             }
 
-            .sponsors-grid {
-                gap: 1.4mm 2.2mm !important;
+            .sponsors-banner-wrap {
+                padding: 0 0.5mm !important;
             }
 
-            .sponsor-logo {
-                height: 3.2mm !important;
-                max-width: 13.4mm !important;
+            .sponsor-banner-img {
+                width: 100% !important;
+                max-width: 65.6mm !important;
+                height: auto !important;
+                max-height: 16.2mm !important;
             }
 
             .card-front-web {
@@ -1472,19 +1483,11 @@
 
                                 <div class="data-divider"></div>
 
-                                <!-- Supported by: HD Sponsors Bar -->
+                                <!-- Supported by: Unified HD Sponsors Banner -->
                                 <div class="card-sponsors-wrap">
                                     <div class="sponsors-label">Supported by:</div>
-                                    <div class="sponsors-grid">
-                                        <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/telkom-indonesia.png') }}" alt="Telkom Indonesia" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="Bankaltimtara" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/bank-bjb.png') }}" alt="Bank BJB" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/ybm-pln.png') }}" alt="YBM PLN" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/bmt-tumang.png') }}" alt="BMT Tumang" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/link-aja.png') }}" alt="LinkAja" class="sponsor-logo">
-                                        <img src="{{ asset('assets/images/sponsor/link-aja-syariah.png') }}" alt="LinkAja Syariah" class="sponsor-logo">
+                                    <div class="sponsors-banner-wrap">
+                                        <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor Resmi OMATIQ 2026" class="sponsor-banner-img">
                                     </div>
                                 </div>
                             </div>
@@ -1641,19 +1644,11 @@
 
                     <div class="data-divider"></div>
 
-                    <!-- Supported by: HD Sponsors Bar -->
+                    <!-- Supported by: Unified HD Sponsors Banner -->
                     <div class="card-sponsors-wrap">
                         <div class="sponsors-label">Supported by:</div>
-                        <div class="sponsors-grid">
-                            <img src="{{ asset('assets/images/sponsor/telkomsel.png') }}" alt="Telkomsel" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/telkom-indonesia.png') }}" alt="Telkom Indonesia" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/chickin.png') }}" alt="Chickin" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/bankaltimtara.png') }}" alt="Bankaltimtara" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/bank-bjb.png') }}" alt="Bank BJB" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/ybm-pln.png') }}" alt="YBM PLN" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/bmt-tumang.png') }}" alt="BMT Tumang" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/link-aja.png') }}" alt="LinkAja" class="sponsor-logo">
-                            <img src="{{ asset('assets/images/sponsor/link-aja-syariah.png') }}" alt="LinkAja Syariah" class="sponsor-logo">
+                        <div class="sponsors-banner-wrap">
+                            <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor Resmi OMATIQ 2026" class="sponsor-banner-img">
                         </div>
                     </div>
                 </div>

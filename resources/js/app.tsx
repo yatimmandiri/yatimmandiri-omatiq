@@ -4,6 +4,7 @@ import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { HomeLayout } from '@/layouts/home-layout';
+import { OperationalLayout } from '@/layouts/operational-layout';
 import { createInertiaApp } from '@inertiajs/react';
 import { configureEcho } from '@laravel/echo-react';
 
@@ -21,6 +22,9 @@ createInertiaApp({
         switch (true) {
             case name === 'welcome':
                 return null;
+            case name === 'home/registration/verify' ||
+                name === 'home/pickup/index':
+                return OperationalLayout;
             case name.startsWith('home/'):
                 return HomeLayout;
             case name.startsWith('auth/'):
