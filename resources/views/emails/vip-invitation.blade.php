@@ -209,6 +209,18 @@
                         <div class="info-label">Kapasitas Kursi</div>
                         <div class="info-value">{{ $guest->seat_count }} Kursi (Termasuk Pendamping)</div>
                     </div>
+                    @if(! empty($rundownItems))
+                    <div class="info-row">
+                        <div class="info-label">Rangkaian Acara</div>
+                        <div class="info-value" style="font-weight: 500; font-size: 13px;">
+                            <ul style="margin: 4px 0 0 18px; padding: 0;">
+                                @foreach($rundownItems as $item)
+                                    <li style="margin-bottom: 3px;">{{ $item }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                    @endif
                 </div>
 
                 <!-- Call To Action -->

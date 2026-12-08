@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\Company\OlimpiadeScheduleController;
 use App\Http\Controllers\Admin\Company\OlimpiadeVideoController;
 use App\Http\Controllers\Admin\Company\ParticipantController;
 use App\Http\Controllers\Admin\Company\PeriodController;
+use App\Http\Controllers\Admin\Company\PickupController;
 use App\Http\Controllers\Admin\Company\ReviewController;
 use App\Http\Controllers\Admin\Company\SanggarController;
 use App\Http\Controllers\Admin\Company\SliderController;
@@ -120,6 +121,19 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::post('national-monitoring/committees/{eventCommittee}/reset-checkin', [NationalMonitoringController::class, 'resetCommitteeCheckIn'])->name('national-monitoring.committees.reset-checkin');
         Route::post('national-monitoring/{nationalParticipant}/reset-checkin', [NationalMonitoringController::class, 'resetCheckIn'])->name('national-monitoring.reset-checkin');
         Route::post('national-monitoring/{nationalParticipant}/reset-pack', [NationalMonitoringController::class, 'resetPack'])->name('national-monitoring.reset-pack');
+
+        Route::get('pickups/data', [PickupController::class, 'getData'])->name('pickups.data');
+        Route::get('pickups/eligible-passengers', [PickupController::class, 'eligiblePassengers'])->name('pickups.eligible');
+        Route::post('pickups/drivers', [PickupController::class, 'storeDriver'])->name('pickups.drivers.store');
+        Route::post('pickups/manifests/{pickupManifest}/transfer', [PickupController::class, 'transferPassenger'])->name('pickups.manifests.transfer');
+        Route::put('pickups/manifests/{pickupManifest}/status', [PickupController::class, 'updatePassengerStatus'])->name('pickups.manifests.status');
+        Route::delete('pickups/manifests/{pickupManifest}', [PickupController::class, 'removePassenger'])->name('pickups.manifests.destroy');
+        Route::post('pickups/{pickupVehicle}/passengers', [PickupController::class, 'assignPassengers'])->name('pickups.passengers.store');
+        Route::get('pickups', [PickupController::class, 'index'])->name('pickups.index');
+        Route::post('pickups', [PickupController::class, 'store'])->name('pickups.store');
+        Route::get('pickups/{pickupVehicle}', [PickupController::class, 'show'])->name('pickups.show');
+        Route::put('pickups/{pickupVehicle}', [PickupController::class, 'update'])->name('pickups.update');
+        Route::delete('pickups/{pickupVehicle}', [PickupController::class, 'destroy'])->name('pickups.destroy');
 
         Route::get('chaperones/{chaperone}/card', [NationalChaperoneController::class, 'printCard'])->name('chaperones.card');
         Route::put('chaperones/{chaperone}/verify', [NationalChaperoneController::class, 'verify'])->name('chaperones.verify');

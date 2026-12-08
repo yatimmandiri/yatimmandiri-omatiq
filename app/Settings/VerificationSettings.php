@@ -11,6 +11,20 @@ class VerificationSettings extends Settings
      */
     public array $custom_checkpoints = [];
 
+    /**
+     * Urutan dinamis key Pos/Gate.
+     *
+     * @var array<int, string>
+     */
+    public array $checkpoint_order = [];
+
+    /**
+     * Key Pos/Gate bawaan yang telah dihapus oleh Administrator.
+     *
+     * @var array<int, string>
+     */
+    public array $deleted_default_checkpoints = [];
+
     public static function group(): string
     {
         return 'verification';

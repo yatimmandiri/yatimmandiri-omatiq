@@ -7,6 +7,7 @@ use App\Models\Company\EventCheckInLog;
 use App\Models\Company\EventCommittee;
 use App\Models\Company\NationalChaperone;
 use App\Models\Company\NationalParticipant;
+use App\Services\Company\VerificationCheckpointService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -31,7 +32,7 @@ class NationalMonitoringController extends Controller
         self::PERSONA_COMMITTEE,
     ];
 
-    public function index(Request $request): Response
+    public function index(Request $request, VerificationCheckpointService $checkpointService): Response
     {
         $this->ensureAdministrator($request);
 
@@ -40,7 +41,8 @@ class NationalMonitoringController extends Controller
         return Inertia::render('admin/company/national-monitoring/index', [
             'persona' => $persona,
             'stats' => $this->buildStats($persona),
-            'checkpoints' => EventCheckInLog::CHECKPOINT_OPTIONS,
+            'checkpoints' => $checkpointService->orderedMap(),
+            'orderedCheckpoints' => $checkpointService->ordered(),
             'todayLabel' => $this->today()->translatedFormat('l, d F Y'),
         ]);
     }

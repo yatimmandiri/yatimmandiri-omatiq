@@ -667,22 +667,11 @@
                                 <td style="width: 42%;">
                                     <div class="rundown-box">
                                         <div class="rundown-title">Rangkaian Acara:</div>
-                                        @if($isPress)
-                                            <ul class="rundown-list">
-                                                <li>Registrasi (09.00 - 10.00)</li>
-                                                <li>Press Conference OMATIQ 2026 (10.00 - 11.30)</li>
-                                                <li>Ishoma (11.30 - 12.30)</li>
-                                                <li>Press Conference Tema Tahunan 2027 (12.30 - 14.00)</li>
-                                            </ul>
-                                        @else
-                                            <ul class="rundown-list">
-                                                <li>Pembukaan &amp; Sambutan (08.00-09.00 WIB)</li>
-                                                <li>Grand Final Al-Qur'an (09.00-11.00 WIB)</li>
-                                                <li>Grand Final Matematika (11.00-12.30 WIB)</li>
-                                                <li>Sholawat dan Senandung Islami bersama Haddad Alwi (13.30-14.30 WIB)</li>
-                                                <li>Pengumuman Pemenang (14.30-15.00 WIB)</li>
-                                            </ul>
-                                        @endif
+                                        <ul class="rundown-list">
+                                            @foreach(\App\Models\Company\EventGuest::rundownItems($isPress) as $rundownItem)
+                                                <li>{{ $rundownItem }}</li>
+                                            @endforeach
+                                        </ul>
                                     </div>
                                 </td>
                                 <td style="width: 30%; text-align: center;">

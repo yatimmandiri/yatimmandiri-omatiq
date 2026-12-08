@@ -1,6 +1,9 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     Award,
     BadgeCheck,
     Building2,
@@ -16,6 +19,7 @@ import {
     ExternalLink,
     GraduationCap,
     Info,
+    Loader2,
     Mail,
     MapPin,
     Phone,
@@ -36,7 +40,7 @@ import {
     X,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { confirmAction } from '@/utils/sweetalert';
 import { Button } from '@/components/ui/button';
@@ -50,6 +54,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectGroup,
+    SelectItem,
+    SelectLabel,
+    SelectSeparator,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 type ConsumptionLog = {
     id: number;
@@ -262,6 +276,8 @@ type VerifyProps = {
     activeCheckpointLabel?: string;
     checkpointOptions?: Record<string, string>;
     customCheckpoints?: CustomCheckpoint[];
+    orderedCheckpoints?: OrderedCheckpoint[];
+    hasCustomCheckpointOrder?: boolean;
     // Backward-compat props
     queryRegistrationNumber?: string | null;
     participant?: ParticipantEntity | null;
@@ -938,8 +954,8 @@ function ChaperoneStudentsMealCard({
                                     onChange={() => toggleSelect(p.id)}
                                     className="h-4 w-4 rounded border-slate-300 text-[#17524A] focus:ring-[#17524A]"
                                 />
-                                <div>
-                                    <div className="flex items-center gap-2">
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         <p className="text-xs font-bold text-slate-900 sm:text-sm">
                                             {p.name}
                                         </p>
@@ -1049,6 +1065,55 @@ type CustomCheckpoint = {
     label: string;
 };
 
+type OrderedCheckpoint = {
+    key: string;
+    label: string;
+    order: number;
+    is_custom: boolean;
+};
+
+const buildFallbackOrderedCheckpoints = (
+    checkpointOptions?: Record<string, string>,
+    customCheckpoints: CustomCheckpoint[] = [],
+): OrderedCheckpoint[] => {
+    const officialMap =
+        checkpointOptions && Object.keys(checkpointOptions).length > 0
+            ? checkpointOptions
+            : DEFAULT_CHECKPOINTS;
+    const seen = new Set<string>();
+    const list: OrderedCheckpoint[] = [];
+
+    for (const [key, label] of Object.entries(officialMap)) {
+        if (seen.has(key)) {
+            continue;
+        }
+
+        seen.add(key);
+        list.push({
+            key,
+            label,
+            order: list.length + 1,
+            is_custom: key.startsWith('custom_'),
+        });
+    }
+
+    for (const custom of customCheckpoints) {
+        if (seen.has(custom.key)) {
+            continue;
+        }
+
+        seen.add(custom.key);
+        list.push({
+            key: custom.key,
+            label: custom.label,
+            order: list.length + 1,
+            is_custom: true,
+        });
+    }
+
+    return list;
+};
+
 const mergeCustomCheckpoints = (
     ...lists: Array<CustomCheckpoint[] | undefined | null>
 ): CustomCheckpoint[] => {
@@ -1105,6 +1170,17 @@ const buildCustomCheckpointKey = (name: string): string => {
 
 const buildCustomCheckpointLabel = (name: string): string => `📍 ${name}`;
 
+const extractInertiaErrorMessage = (
+    errors: Record<string, string>,
+    fallback: string,
+): string => {
+    const firstError = Object.values(errors).find(
+        (value) => typeof value === 'string' && value.trim() !== '',
+    );
+
+    return firstError || fallback;
+};
+
 export default function UniversalVerifyPage({
     pageTitle,
     queryCode,
@@ -1119,18 +1195,21 @@ export default function UniversalVerifyPage({
     activeCheckpointLabel: activeCheckpointLabelProp = 'Penginapan / Asrama',
     checkpointOptions,
     customCheckpoints: customCheckpointsProp = [],
+    orderedCheckpoints: orderedCheckpointsProp = [],
+    hasCustomCheckpointOrder = false,
     queryRegistrationNumber,
     participant: propParticipant,
     chaperone: propChaperone,
     committee: propCommittee,
     guest: propGuest,
 }: VerifyProps) {
-    const { flash } = usePage().props as unknown as {
+    const { flash, errors: pageErrors } = usePage().props as unknown as {
         flash?: {
             success?: string | null;
             error?: string | null;
             info?: string | null;
         };
+        errors?: Record<string, string>;
     };
     const activeCode = queryCode ?? queryRegistrationNumber ?? '';
     const [searchQuery, setSearchQuery] = useState(activeCode);
@@ -1150,49 +1229,93 @@ export default function UniversalVerifyPage({
         ),
     );
 
+    const orderedCheckpoints = useMemo<OrderedCheckpoint[]>(() => {
+        const base =
+            orderedCheckpointsProp.length > 0
+                ? orderedCheckpointsProp
+                : buildFallbackOrderedCheckpoints(
+                      checkpointOptions,
+                      customCheckpointsProp,
+                  );
+
+        const seen = new Set(base.map((cp) => cp.key));
+        const extra = customCheckpoints
+            .filter((cp) => !seen.has(cp.key))
+            .map((cp, idx) => ({
+                key: cp.key,
+                label: cp.label,
+                order: base.length + idx + 1,
+                is_custom: true,
+            }));
+
+        return [...base, ...extra].map((cp, index) => ({
+            ...cp,
+            order: index + 1,
+        }));
+    }, [
+        orderedCheckpointsProp,
+        checkpointOptions,
+        customCheckpointsProp,
+        customCheckpoints,
+    ]);
+
+    const firstCheckpoint = orderedCheckpoints[0] ?? {
+        key: activeCheckpointProp || 'penginapan',
+        label: activeCheckpointLabelProp || DEFAULT_CHECKPOINTS.penginapan,
+        order: 1,
+        is_custom: false,
+    };
+
     const [isCustomPosModalOpen, setIsCustomPosModalOpen] = useState(false);
     const [newCustomPosName, setNewCustomPosName] = useState('');
+    const [draftOrderCheckpoints, setDraftOrderCheckpoints] =
+        useState<OrderedCheckpoint[]>(orderedCheckpoints);
+    const [isAddingCustomPos, setIsAddingCustomPos] = useState(false);
+    const [isSavingOrder, setIsSavingOrder] = useState(false);
+    const [pendingDeleteKey, setPendingDeleteKey] = useState<string | null>(
+        null,
+    );
+    const [deletingKey, setDeletingKey] = useState<string | null>(null);
+    const [confirmResetOrder, setConfirmResetOrder] = useState(false);
+    const [modalError, setModalError] = useState<string | null>(null);
+    const lastServerOrderKeysRef = useRef<string[]>(
+        orderedCheckpoints.map((cp) => cp.key),
+    );
+    const forceSyncDraftRef = useRef(false);
 
     const [activeCheckpoint, setActiveCheckpoint] = useState<string>(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
 
-            if (params.has('checkpoint') && activeCheckpointProp) {
+            if (
+                params.has('checkpoint') &&
+                activeCheckpointProp &&
+                orderedCheckpoints.some((cp) => cp.key === activeCheckpointProp)
+            ) {
                 return activeCheckpointProp;
             }
 
             const saved = localStorage.getItem('omatiq_verify_checkpoint');
 
-            if (saved) {
+            if (saved && orderedCheckpoints.some((cp) => cp.key === saved)) {
                 return saved;
             }
         }
 
-        return activeCheckpointProp || 'penginapan';
+        return firstCheckpoint.key;
     });
 
     const [activeCheckpointLabel, setActiveCheckpointLabel] = useState<string>(
         () => {
-            if (typeof window !== 'undefined') {
-                const params = new URLSearchParams(window.location.search);
+            const matched = orderedCheckpoints.find(
+                (cp) => cp.key === activeCheckpoint,
+            );
 
-                if (
-                    params.has('checkpoint_label') &&
-                    activeCheckpointLabelProp
-                ) {
-                    return activeCheckpointLabelProp;
-                }
-
-                const saved = localStorage.getItem(
-                    'omatiq_verify_checkpoint_label',
-                );
-
-                if (saved) {
-                    return saved;
-                }
+            if (matched) {
+                return matched.label;
             }
 
-            return activeCheckpointLabelProp || 'Penginapan / Asrama';
+            return firstCheckpoint.label;
         },
     );
 
@@ -1212,6 +1335,86 @@ export default function UniversalVerifyPage({
             ),
         );
     }, [customCheckpointsProp]);
+
+    // Sinkronkan draft urutan modal (tanpa menimpa draf yang belum disimpan saat pos ditambah/dihapus) & pastikan pos aktif valid.
+    useEffect(() => {
+        const nextKeys = orderedCheckpoints.map((cp) => cp.key);
+        const prevServerKeys = lastServerOrderKeysRef.current;
+
+        setDraftOrderCheckpoints((prevDraft) => {
+            const wasDirty =
+                prevDraft.length !== prevServerKeys.length ||
+                prevDraft.some((cp, index) => cp.key !== prevServerKeys[index]);
+
+            if (
+                forceSyncDraftRef.current ||
+                !isCustomPosModalOpen ||
+                !wasDirty
+            ) {
+                forceSyncDraftRef.current = false;
+
+                return orderedCheckpoints;
+            }
+
+            const byKey = new Map(orderedCheckpoints.map((cp) => [cp.key, cp]));
+            const preserved: OrderedCheckpoint[] = [];
+            const seen = new Set<string>();
+
+            for (const draftItem of prevDraft) {
+                const latest = byKey.get(draftItem.key);
+
+                if (latest) {
+                    preserved.push(latest);
+                    seen.add(draftItem.key);
+                }
+            }
+
+            for (const serverItem of orderedCheckpoints) {
+                if (!seen.has(serverItem.key)) {
+                    preserved.push(serverItem);
+                    seen.add(serverItem.key);
+                }
+            }
+
+            return preserved.map((cp, index) => ({
+                ...cp,
+                order: index + 1,
+            }));
+        });
+
+        lastServerOrderKeysRef.current = nextKeys;
+
+        const matched = orderedCheckpoints.find(
+            (cp) => cp.key === activeCheckpoint,
+        );
+
+        if (!matched) {
+            const fallback = orderedCheckpoints[0];
+
+            if (fallback) {
+                setActiveCheckpoint(fallback.key);
+                setActiveCheckpointLabel(fallback.label);
+
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem(
+                        'omatiq_verify_checkpoint',
+                        fallback.key,
+                    );
+                    localStorage.setItem(
+                        'omatiq_verify_checkpoint_label',
+                        fallback.label,
+                    );
+                }
+            }
+        } else if (matched.label !== activeCheckpointLabel) {
+            setActiveCheckpointLabel(matched.label);
+        }
+    }, [
+        orderedCheckpoints,
+        activeCheckpoint,
+        activeCheckpointLabel,
+        isCustomPosModalOpen,
+    ]);
 
     // Migrasi sekali jalan: Pos/Gate lama di localStorage diunggah ke server
     // agar ikut tampil di semua akun Verifikator.
@@ -1251,7 +1454,12 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 preserveState: true,
-                only: ['customCheckpoints'],
+                only: [
+                    'customCheckpoints',
+                    'orderedCheckpoints',
+                    'checkpointOptions',
+                    'hasCustomCheckpointOrder',
+                ],
                 onSuccess: () => {
                     try {
                         localStorage.removeItem('omatiq_custom_checkpoints');
@@ -1754,9 +1962,134 @@ export default function UniversalVerifyPage({
         );
     };
 
-    // Tambah Pos/Gate Kustom oleh Administrator (dibagikan ke semua Verifikator)
+    const isModalBusy =
+        isSavingOrder || isAddingCustomPos || deletingKey !== null;
+
+    const isOrderDirty = useMemo(() => {
+        if (draftOrderCheckpoints.length !== orderedCheckpoints.length) {
+            return true;
+        }
+
+        return draftOrderCheckpoints.some(
+            (cp, index) => cp.key !== orderedCheckpoints[index]?.key,
+        );
+    }, [draftOrderCheckpoints, orderedCheckpoints]);
+
+    const moveDraftCheckpoint = (index: number, direction: 'up' | 'down') => {
+        const targetIndex = direction === 'up' ? index - 1 : index + 1;
+
+        if (targetIndex < 0 || targetIndex >= draftOrderCheckpoints.length) {
+            return;
+        }
+
+        setDraftOrderCheckpoints((prev) => {
+            const next = [...prev];
+            const [moved] = next.splice(index, 1);
+            next.splice(targetIndex, 0, moved);
+
+            return next.map((cp, idx) => ({ ...cp, order: idx + 1 }));
+        });
+        setConfirmResetOrder(false);
+        setModalError(null);
+    };
+
+    const handleSaveCheckpointOrder = () => {
+        if (isModalBusy || !isOrderDirty) {
+            return;
+        }
+
+        setModalError(null);
+        setIsSavingOrder(true);
+        router.put(
+            '/verifikasi/pos-order',
+            { order: draftOrderCheckpoints.map((cp) => cp.key) },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: [
+                    'orderedCheckpoints',
+                    'checkpointOptions',
+                    'hasCustomCheckpointOrder',
+                    'flash',
+                ],
+                onSuccess: (page) => {
+                    const pageFlashError = (page.props as any)?.flash?.error;
+
+                    if (pageFlashError) {
+                        setModalError(String(pageFlashError));
+
+                        return;
+                    }
+
+                    forceSyncDraftRef.current = true;
+                    setModalError(null);
+                },
+                onError: (errors) => {
+                    setModalError(
+                        extractInertiaErrorMessage(
+                            errors,
+                            'Gagal menyimpan urutan Pos/Gate. Silakan muat ulang dan coba lagi.',
+                        ),
+                    );
+                },
+                onFinish: () => setIsSavingOrder(false),
+            },
+        );
+    };
+
+    const handleResetCheckpointOrder = () => {
+        if (isModalBusy) {
+            return;
+        }
+
+        setModalError(null);
+        setIsSavingOrder(true);
+        router.post(
+            '/verifikasi/pos-order/reset',
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: [
+                    'orderedCheckpoints',
+                    'checkpointOptions',
+                    'hasCustomCheckpointOrder',
+                    'flash',
+                ],
+                onSuccess: (page) => {
+                    const pageFlashError = (page.props as any)?.flash?.error;
+
+                    if (pageFlashError) {
+                        setModalError(String(pageFlashError));
+
+                        return;
+                    }
+
+                    forceSyncDraftRef.current = true;
+                    setConfirmResetOrder(false);
+                    setModalError(null);
+                },
+                onError: (errors) => {
+                    setModalError(
+                        extractInertiaErrorMessage(
+                            errors,
+                            'Gagal mereset urutan Pos/Gate ke default.',
+                        ),
+                    );
+                },
+                onFinish: () => setIsSavingOrder(false),
+            },
+        );
+    };
+
+    // Tambah Pos/Gate baru oleh Administrator (dibagikan ke semua Verifikator)
     const handleAddCustomPos = (e: FormEvent) => {
         e.preventDefault();
+
+        if (isModalBusy) {
+            return;
+        }
+
         const trimmed = newCustomPosName.trim();
 
         if (!trimmed) {
@@ -1766,18 +2099,21 @@ export default function UniversalVerifyPage({
         const name = trimmed.replace(/^[^\p{L}\p{N}]+/u, '').trim();
 
         if (!name) {
+            setModalError('Nama Pos/Gate harus berisi huruf atau angka.');
+
             return;
         }
 
         const key = buildCustomCheckpointKey(name);
         const label = buildCustomCheckpointLabel(name);
 
+        setModalError(null);
+        setIsAddingCustomPos(true);
         setCustomCheckpoints((prev) =>
             mergeCustomCheckpoints(prev, [{ key, label }]),
         );
         handleCheckpointChange(key, label);
         setNewCustomPosName('');
-        setIsCustomPosModalOpen(false);
 
         router.post(
             '/verifikasi/custom-pos',
@@ -1785,74 +2121,119 @@ export default function UniversalVerifyPage({
             {
                 preserveScroll: true,
                 preserveState: true,
-                only: ['customCheckpoints'],
-                onError: () => {
+                only: [
+                    'customCheckpoints',
+                    'orderedCheckpoints',
+                    'checkpointOptions',
+                    'hasCustomCheckpointOrder',
+                    'flash',
+                ],
+                onSuccess: (page) => {
+                    const pageFlashError = (page.props as any)?.flash?.error;
+
+                    if (pageFlashError) {
+                        setModalError(String(pageFlashError));
+                    }
+                },
+                onError: (errors) => {
                     setCustomCheckpoints((prev) =>
                         prev.filter((checkpoint) => checkpoint.key !== key),
                     );
                     handleCheckpointChange(
-                        'penginapan',
-                        DEFAULT_CHECKPOINTS.penginapan,
+                        firstCheckpoint.key,
+                        firstCheckpoint.label,
+                    );
+                    setModalError(
+                        extractInertiaErrorMessage(
+                            errors,
+                            'Gagal menambahkan Pos/Gate.',
+                        ),
                     );
                 },
+                onFinish: () => setIsAddingCustomPos(false),
             },
         );
     };
 
-    // Hapus Pos/Gate Kustom dari seluruh akun Verifikator
-    const handleDeleteCustomPos = async (keyToDelete: string) => {
-        const target = customCheckpoints.find(
-            (checkpoint) => checkpoint.key === keyToDelete,
-        );
-
-        const confirmed = await confirmAction({
-            title: 'Hapus Pos/Gate Kustom?',
-            text: `Pos/Gate "${target?.label ?? keyToDelete}" akan dihapus dari semua akun Verifikator. Riwayat check-in yang sudah tercatat tetap tersimpan.`,
-            confirmButtonText: 'Ya, Hapus Pos',
-            cancelButtonText: 'Batal',
-            icon: 'warning',
-            isDanger: true,
-        });
-
-        if (!confirmed) {
+    // Hapus Pos/Gate dari seluruh akun Verifikator (konfirmasi inline + spinner anti-double-click)
+    const handleDeleteCustomPos = (keyToDelete: string) => {
+        if (isModalBusy) {
             return;
         }
 
-        setCustomCheckpoints((prev) =>
-            prev.filter((checkpoint) => checkpoint.key !== keyToDelete),
-        );
-
-        if (activeCheckpoint === keyToDelete) {
-            handleCheckpointChange(
-                'penginapan',
-                DEFAULT_CHECKPOINTS.penginapan,
-            );
-        }
-
-        // Bersihkan salinan lokal (migrasi lama) agar tidak muncul kembali.
-        if (typeof window !== 'undefined') {
-            try {
-                const remaining = readLegacyCustomCheckpoints().filter(
-                    (checkpoint) => checkpoint.key !== keyToDelete,
-                );
-                localStorage.setItem(
-                    'omatiq_custom_checkpoints',
-                    JSON.stringify(remaining),
-                );
-            } catch {
-                // ignore
-            }
-        }
+        setPendingDeleteKey(null);
+        setDeletingKey(keyToDelete);
+        setModalError(null);
 
         router.delete(
             `/verifikasi/custom-pos/${encodeURIComponent(keyToDelete)}`,
             {
                 preserveScroll: true,
                 preserveState: true,
-                only: ['customCheckpoints'],
-                onError: () => {
-                    router.reload({ only: ['customCheckpoints'] });
+                only: [
+                    'customCheckpoints',
+                    'orderedCheckpoints',
+                    'checkpointOptions',
+                    'hasCustomCheckpointOrder',
+                    'flash',
+                ],
+                onSuccess: (page) => {
+                    const pageFlashError = (page.props as any)?.flash?.error;
+
+                    if (pageFlashError) {
+                        setModalError(String(pageFlashError));
+
+                        return;
+                    }
+
+                    setCustomCheckpoints((prev) =>
+                        prev.filter(
+                            (checkpoint) => checkpoint.key !== keyToDelete,
+                        ),
+                    );
+
+                    if (activeCheckpoint === keyToDelete) {
+                        const fallback =
+                            orderedCheckpoints.find(
+                                (cp) => cp.key !== keyToDelete,
+                            ) ?? firstCheckpoint;
+                        handleCheckpointChange(fallback.key, fallback.label);
+                    }
+
+                    // Bersihkan salinan lokal (migrasi lama) agar tidak muncul kembali.
+                    if (typeof window !== 'undefined') {
+                        try {
+                            const remaining =
+                                readLegacyCustomCheckpoints().filter(
+                                    (checkpoint) =>
+                                        checkpoint.key !== keyToDelete,
+                                );
+                            localStorage.setItem(
+                                'omatiq_custom_checkpoints',
+                                JSON.stringify(remaining),
+                            );
+                        } catch {
+                            // ignore
+                        }
+                    }
                 },
+                onError: (errors) => {
+                    setModalError(
+                        extractInertiaErrorMessage(
+                            errors,
+                            'Gagal menghapus Pos/Gate.',
+                        ),
+                    );
+                    router.reload({
+                        only: [
+                            'customCheckpoints',
+                            'orderedCheckpoints',
+                            'checkpointOptions',
+                            'hasCustomCheckpointOrder',
+                        ],
+                    });
+                },
+                onFinish: () => setDeletingKey(null),
             },
         );
     };
@@ -1915,7 +2296,7 @@ export default function UniversalVerifyPage({
             <Head title={pageTitle || 'Universal Gate Terminal OMATIQ'} />
 
             <div
-                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-4 pt-24 ${activeEntity?.consumption ? 'pb-36 sm:pb-32' : 'pb-24'} sm:px-6 lg:px-8`}
+                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-3 pt-20 ${activeEntity?.consumption ? 'pb-40 sm:pb-32' : 'pb-20 sm:pb-24'} sm:px-6 sm:pt-24 lg:px-8`}
             >
                 {/* Background ambient lighting */}
                 <div className="pointer-events-none absolute -top-20 left-1/2 h-[500px] w-[500px] -translate-x-1/2 rounded-full bg-[#17524A]/10 blur-3xl sm:w-[800px]" />
@@ -1951,11 +2332,17 @@ export default function UniversalVerifyPage({
                             </div>
                         </div>
                     )}
-                    {flash?.error && (
+                    {(flash?.error ||
+                        pageErrors?.checkpoint ||
+                        pageErrors?.code) && (
                         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-900 shadow-sm">
                             <div className="flex items-center gap-2">
                                 <AlertTriangle className="size-5 shrink-0 text-rose-600" />
-                                <span>{flash.error}</span>
+                                <span>
+                                    {flash?.error ||
+                                        pageErrors?.checkpoint ||
+                                        pageErrors?.code}
+                                </span>
                             </div>
                         </div>
                     )}
@@ -1999,75 +2386,103 @@ export default function UniversalVerifyPage({
                                     {isAdministrator && (
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                setIsCustomPosModalOpen(true)
-                                            }
-                                            className="inline-flex items-center gap-1 text-[10px] font-black text-[#17524A] transition hover:text-[#09767a]"
-                                            title="Kelola / Tambah Pos Kustom (Khusus Admin)"
+                                            onClick={() => {
+                                                setDraftOrderCheckpoints(
+                                                    orderedCheckpoints,
+                                                );
+                                                setPendingDeleteKey(null);
+                                                setConfirmResetOrder(false);
+                                                setModalError(null);
+                                                setIsCustomPosModalOpen(true);
+                                            }}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-black text-[#17524A] transition hover:bg-emerald-100"
+                                            title="Kelola, Tambah & Urutkan Pos/Gate (Khusus Admin)"
                                         >
-                                            <Plus className="size-3" />
-                                            <span>Pos Kustom</span>
+                                            <ArrowUpDown className="size-3" />
+                                            <span>Kelola &amp; Urutkan</span>
                                         </button>
                                     )}
                                 </div>
-                                <div className="mt-1 flex items-center gap-1.5">
-                                    <select
-                                        value={activeCheckpoint}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-
+                                <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                                    <Select
+                                        value={
+                                            orderedCheckpoints.some(
+                                                (cp) =>
+                                                    cp.key === activeCheckpoint,
+                                            )
+                                                ? activeCheckpoint
+                                                : firstCheckpoint.key
+                                        }
+                                        onValueChange={(val) => {
                                             if (val === '__add_custom__') {
+                                                setDraftOrderCheckpoints(
+                                                    orderedCheckpoints,
+                                                );
+                                                setPendingDeleteKey(null);
+                                                setConfirmResetOrder(false);
+                                                setModalError(null);
                                                 setIsCustomPosModalOpen(true);
 
                                                 return;
                                             }
 
-                                            const foundCustom =
-                                                customCheckpoints.find(
+                                            const found =
+                                                orderedCheckpoints.find(
                                                     (c) => c.key === val,
                                                 );
 
                                             const label =
-                                                foundCustom?.label ||
+                                                found?.label ||
                                                 checkpointOptions?.[val] ||
                                                 DEFAULT_CHECKPOINTS[val] ||
-                                                e.target.options[
-                                                    e.target.selectedIndex
-                                                ].text;
+                                                firstCheckpoint.label;
                                             handleCheckpointChange(val, label);
                                         }}
-                                        className="w-full rounded-xl border-slate-300 bg-slate-50 py-1.5 pr-8 pl-3 text-xs font-black text-slate-800 shadow-2xs focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
                                     >
-                                        <optgroup label="Pos Resmi Agenda Acara">
-                                            {Object.entries({
-                                                ...DEFAULT_CHECKPOINTS,
-                                                ...(checkpointOptions || {}),
-                                            }).map(([key, label]) => (
-                                                <option key={key} value={key}>
-                                                    {label}
-                                                </option>
-                                            ))}
-                                        </optgroup>
+                                        <SelectTrigger
+                                            id="pos-gate-select"
+                                            aria-label="Pilih Pos / Gate Tugas"
+                                            className="h-10 w-full min-w-0 rounded-xl border-slate-300 bg-slate-50 px-3 text-sm font-black text-slate-800 shadow-2xs transition focus-visible:border-[#17524A] focus-visible:bg-white focus-visible:ring-[#17524A]/30 sm:h-9 sm:text-xs"
+                                        >
+                                            <SelectValue placeholder="Pilih Pos / Gate..." />
+                                        </SelectTrigger>
+                                        <SelectContent
+                                            align="start"
+                                            className="max-h-72 max-w-[calc(100vw-2rem)]"
+                                        >
+                                            <SelectGroup>
+                                                <SelectLabel>
+                                                    Alur Pos / Gate Acara
+                                                    (Berurutan)
+                                                </SelectLabel>
+                                                {orderedCheckpoints.map(
+                                                    (cp) => (
+                                                        <SelectItem
+                                                            key={cp.key}
+                                                            value={cp.key}
+                                                            className="py-2 text-sm font-semibold sm:py-1.5 sm:text-xs"
+                                                        >
+                                                            {cp.order}.{' '}
+                                                            {cp.label}
+                                                        </SelectItem>
+                                                    ),
+                                                )}
+                                            </SelectGroup>
 
-                                        {customCheckpoints.length > 0 && (
-                                            <optgroup label="Pos Kustom Tersimpan">
-                                                {customCheckpoints.map((cp) => (
-                                                    <option
-                                                        key={cp.key}
-                                                        value={cp.key}
+                                            {isAdministrator && (
+                                                <>
+                                                    <SelectSeparator />
+                                                    <SelectItem
+                                                        value="__add_custom__"
+                                                        className="py-2 text-sm font-bold text-[#17524A] sm:py-1.5 sm:text-xs"
                                                     >
-                                                        {cp.label}
-                                                    </option>
-                                                ))}
-                                            </optgroup>
-                                        )}
-
-                                        {isAdministrator && (
-                                            <option value="__add_custom__">
-                                                ➕ Tambah Pos Kustom Lainnya...
-                                            </option>
-                                        )}
-                                    </select>
+                                                        ⚙️ Tambah / Atur Urutan
+                                                        Pos...
+                                                    </SelectItem>
+                                                </>
+                                            )}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                             </div>
                         </div>
@@ -2128,16 +2543,18 @@ export default function UniversalVerifyPage({
 
                     {/* Scanner Input Terminal (Optimized for USB Cashier Barcode Guns & Camera) */}
                     <div className="mb-6 rounded-2xl bg-white p-3.5 shadow-xl ring-2 shadow-slate-200/50 ring-[#17524A]/20">
-                        <div className="mb-2 flex items-center justify-between px-1">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
                             <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#17524A] uppercase">
-                                <QrCode className="size-4" />
-                                Kotak Scan Barcode / QR / Kode Akses
+                                <QrCode className="size-4 shrink-0" />
+                                <span>
+                                    Kotak Scan Barcode / QR / Kode Akses
+                                </span>
                             </span>
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={toggleCameraScanner}
-                                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black transition sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-[11px] ${
                                         isCameraActive
                                             ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
                                             : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
@@ -2216,12 +2633,12 @@ export default function UniversalVerifyPage({
                                         setSearchQuery(e.target.value)
                                     }
                                     placeholder="Arahkan barcode scanner kasir / ketik kode (OMQ-..., OFF-..., CREW-..., INV-...)"
-                                    className="w-full rounded-xl border-slate-200 bg-slate-50 py-3 pr-4 pl-10 text-sm font-bold text-slate-800 placeholder-slate-400 transition focus:border-[#17524A] focus:bg-white focus:ring-[#17524A]"
+                                    className="w-full rounded-xl border-slate-200 bg-slate-50 py-3 pr-4 pl-10 text-base font-bold text-slate-800 placeholder-slate-400 transition focus:border-[#17524A] focus:bg-white focus:ring-[#17524A] sm:text-sm"
                                 />
                             </div>
                             <button
                                 type="submit"
-                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#17524A] px-6 py-3 text-sm font-black text-white shadow-md shadow-[#17524A]/20 transition hover:bg-[#13443d] active:scale-95"
+                                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#17524A] px-6 py-3 text-sm font-black text-white shadow-md shadow-[#17524A]/20 transition hover:bg-[#13443d] active:scale-95 sm:min-h-0 sm:w-auto"
                             >
                                 <Search className="h-4 w-4" />
                                 Scan / Cek
@@ -3339,35 +3756,58 @@ export default function UniversalVerifyPage({
                 </div>
             )}
 
-            {/* Modal Tambah Pos Kustom (Khusus Administrator) */}
+            {/* Modal Kelola & Reorder Pos/Gate (Khusus Administrator) */}
             {isAdministrator && (
                 <Dialog
                     open={isCustomPosModalOpen}
-                    onOpenChange={setIsCustomPosModalOpen}
-                >
-                    <DialogContent className="max-w-md">
-                        <form onSubmit={handleAddCustomPos}>
-                            <DialogHeader>
-                                <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
-                                    <MapPin className="size-5 text-[#17524A]" />
-                                    Tambah Pos / Titik Kunjungan Kustom
-                                </DialogTitle>
-                                <DialogDescription className="text-xs text-slate-500">
-                                    Tambahkan pos khusus (seperti kunjungan
-                                    insidental, lokasi studi, atau venue
-                                    tambahan). Pos ini langsung tampil di semua
-                                    akun Verifikator.
-                                </DialogDescription>
-                            </DialogHeader>
+                    onOpenChange={(open) => {
+                        if (!open && isModalBusy) {
+                            return;
+                        }
 
-                            <div className="space-y-3 py-4">
-                                <div>
+                        setIsCustomPosModalOpen(open);
+
+                        if (!open) {
+                            setPendingDeleteKey(null);
+                            setConfirmResetOrder(false);
+                            setModalError(null);
+                        }
+                    }}
+                >
+                    <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg flex-col gap-3 overflow-hidden p-4 sm:p-6">
+                        <DialogHeader className="shrink-0 text-left">
+                            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+                                <ArrowUpDown className="size-5 shrink-0 text-[#17524A]" />
+                                <span>Kelola &amp; Atur Urutan POS / Gate</span>
+                            </DialogTitle>
+                            <DialogDescription className="hidden text-xs text-slate-500 sm:block">
+                                Tambah pos baru, hapus pos yang tidak dipakai,
+                                atau atur urutan alur acara (1, 2, 3...) dengan
+                                tombol panah. Perubahan otomatis sinkron ke
+                                semua akun Verifikator.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden py-1">
+                            {modalError && (
+                                <div
+                                    role="alert"
+                                    className="flex shrink-0 items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
+                                >
+                                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                                    <span>{modalError}</span>
+                                </div>
+                            )}
+                            <form
+                                onSubmit={handleAddCustomPos}
+                                className="flex shrink-0 items-end gap-2"
+                            >
+                                <div className="min-w-0 flex-1">
                                     <Label
                                         htmlFor="custom-pos-name"
                                         className="text-xs font-bold text-slate-700"
                                     >
-                                        Nama Titik / Pos Acara{' '}
-                                        <span className="text-rose-500">*</span>
+                                        Tambah Pos / Gate Baru
                                     </Label>
                                     <Input
                                         id="custom-pos-name"
@@ -3376,66 +3816,292 @@ export default function UniversalVerifyPage({
                                             setNewCustomPosName(e.target.value)
                                         }
                                         placeholder="Contoh: Kunjungan Museum Kepresidenan"
-                                        className="mt-1 h-9 text-xs"
-                                        autoFocus
+                                        className="mt-1 h-10 text-base sm:h-9 sm:text-xs"
+                                        disabled={isModalBusy}
                                     />
                                 </div>
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    disabled={
+                                        isModalBusy || !newCustomPosName.trim()
+                                    }
+                                    className="h-10 w-auto shrink-0 bg-[#17524A] px-3 text-xs font-bold text-white hover:bg-[#13433c] sm:h-9"
+                                >
+                                    {isAddingCustomPos ? (
+                                        <>
+                                            <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                                            Menyimpan...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Plus className="mr-1 size-3.5" />
+                                            Tambah
+                                        </>
+                                    )}
+                                </Button>
+                            </form>
 
-                                {customCheckpoints.length > 0 && (
-                                    <div className="mt-2">
-                                        <span className="text-[10px] font-black text-slate-400 uppercase">
-                                            Pos Kustom yang Tersimpan:
+                            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                                <div className="flex shrink-0 items-center justify-between gap-2">
+                                    <span className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
+                                        Urutan Alur Pos / Gate (
+                                        {draftOrderCheckpoints.length} Pos)
+                                    </span>
+                                    {isOrderDirty && (
+                                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                            Belum Disimpan
                                         </span>
-                                        <div className="mt-1.5 max-h-32 space-y-1 overflow-y-auto pr-1">
-                                            {customCheckpoints.map((cp) => (
-                                                <div
-                                                    key={cp.key}
-                                                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
-                                                >
-                                                    <span className="truncate text-[11px] font-semibold text-slate-700">
-                                                        {cp.label}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            handleDeleteCustomPos(
-                                                                cp.key,
-                                                            )
-                                                        }
-                                                        className="p-1 text-slate-400 transition hover:text-rose-500"
-                                                        title="Hapus pos ini"
-                                                    >
-                                                        <Trash2 className="size-3" />
-                                                    </button>
+                                    )}
+                                </div>
+
+                                <div className="mt-1.5 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                                    {draftOrderCheckpoints.map((cp, index) => {
+                                        const isDeletingRow =
+                                            deletingKey === cp.key;
+                                        const isConfirmingDelete =
+                                            pendingDeleteKey === cp.key;
+                                        const canDelete =
+                                            draftOrderCheckpoints.length > 1;
+
+                                        return (
+                                            <div
+                                                key={cp.key}
+                                                className={`rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs transition sm:py-1.5 ${
+                                                    isDeletingRow
+                                                        ? 'opacity-65'
+                                                        : ''
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                                                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#17524A] text-[10px] font-black text-white sm:h-5 sm:w-6">
+                                                            {index + 1}
+                                                        </span>
+                                                        <span
+                                                            className="truncate text-xs font-bold text-slate-800 sm:text-[11px]"
+                                                            title={cp.label}
+                                                        >
+                                                            {cp.label}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="flex shrink-0 items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                moveDraftCheckpoint(
+                                                                    index,
+                                                                    'up',
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                index === 0 ||
+                                                                isModalBusy
+                                                            }
+                                                            className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 sm:h-7 sm:w-7"
+                                                            title="Naikkan urutan"
+                                                        >
+                                                            <ArrowUp className="size-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                moveDraftCheckpoint(
+                                                                    index,
+                                                                    'down',
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                index ===
+                                                                    draftOrderCheckpoints.length -
+                                                                        1 ||
+                                                                isModalBusy
+                                                            }
+                                                            className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-35 sm:h-7 sm:w-7"
+                                                            title="Turunkan urutan"
+                                                        >
+                                                            <ArrowDown className="size-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setConfirmResetOrder(
+                                                                    false,
+                                                                );
+                                                                setModalError(
+                                                                    null,
+                                                                );
+                                                                setPendingDeleteKey(
+                                                                    isConfirmingDelete
+                                                                        ? null
+                                                                        : cp.key,
+                                                                );
+                                                            }}
+                                                            disabled={
+                                                                isModalBusy ||
+                                                                !canDelete
+                                                            }
+                                                            className={`inline-flex h-8 w-8 items-center justify-center rounded border transition disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7 ${
+                                                                isDeletingRow
+                                                                    ? 'border-rose-200 bg-rose-50 text-rose-600'
+                                                                    : isConfirmingDelete
+                                                                      ? 'border-rose-300 bg-rose-100 text-rose-700'
+                                                                      : 'border-slate-200 bg-white text-slate-400 hover:border-rose-200 hover:text-rose-600'
+                                                            }`}
+                                                            title={
+                                                                !canDelete
+                                                                    ? 'Minimal harus ada 1 Pos/Gate aktif'
+                                                                    : isDeletingRow
+                                                                      ? 'Sedang menghapus Pos/Gate...'
+                                                                      : 'Hapus Pos/Gate ini'
+                                                            }
+                                                        >
+                                                            {isDeletingRow ? (
+                                                                <Loader2 className="size-3.5 animate-spin" />
+                                                            ) : (
+                                                                <Trash2 className="size-3.5" />
+                                                            )}
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                            ))}
+
+                                                {isConfirmingDelete &&
+                                                    !isDeletingRow && (
+                                                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2">
+                                                            <span className="text-[11px] font-semibold text-rose-900">
+                                                                Yakin hapus
+                                                                Pos/Gate ini?
+                                                            </span>
+                                                            <div className="flex items-center gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={
+                                                                        isModalBusy
+                                                                    }
+                                                                    onClick={() =>
+                                                                        handleDeleteCustomPos(
+                                                                            cp.key,
+                                                                        )
+                                                                    }
+                                                                    className="min-h-[30px] rounded bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-rose-700 disabled:opacity-50"
+                                                                >
+                                                                    Ya, Hapus
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={
+                                                                        isModalBusy
+                                                                    }
+                                                                    onClick={() =>
+                                                                        setPendingDeleteKey(
+                                                                            null,
+                                                                        )
+                                                                    }
+                                                                    className="min-h-[30px] rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                                                >
+                                                                    Batal
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+
+                        <DialogFooter className="shrink-0 flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="w-full sm:w-auto">
+                                {confirmResetOrder ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 sm:justify-start">
+                                        <span className="text-[11px] font-semibold text-amber-900">
+                                            Reset ke urutan awal?
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="destructive"
+                                                disabled={isModalBusy}
+                                                onClick={
+                                                    handleResetCheckpointOrder
+                                                }
+                                                className="h-8 px-2.5 text-[11px] sm:h-7 sm:px-2"
+                                            >
+                                                {isSavingOrder ? (
+                                                    <Loader2 className="mr-1 size-3 animate-spin" />
+                                                ) : null}
+                                                Ya, Reset
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={isModalBusy}
+                                                onClick={() =>
+                                                    setConfirmResetOrder(false)
+                                                }
+                                                className="h-8 px-2.5 text-[11px] sm:h-7 sm:px-2"
+                                            >
+                                                Batal
+                                            </Button>
                                         </div>
                                     </div>
+                                ) : (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={
+                                            isModalBusy ||
+                                            (!hasCustomCheckpointOrder &&
+                                                !isOrderDirty)
+                                        }
+                                        onClick={() => {
+                                            setPendingDeleteKey(null);
+                                            setConfirmResetOrder(true);
+                                        }}
+                                        className="h-10 w-full text-xs text-slate-600 sm:h-8 sm:w-auto"
+                                    >
+                                        <RotateCcw className="mr-1.5 size-3.5" />
+                                        Reset Urutan Default
+                                    </Button>
                                 )}
                             </div>
 
-                            <DialogFooter className="gap-2 sm:gap-0">
+                            <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
+                                    disabled={isModalBusy}
                                     onClick={() =>
                                         setIsCustomPosModalOpen(false)
                                     }
-                                    className="text-xs"
+                                    className="h-10 flex-1 text-xs sm:h-8 sm:flex-none"
                                 >
-                                    Batal
+                                    Tutup
                                 </Button>
                                 <Button
-                                    type="submit"
+                                    type="button"
                                     size="sm"
-                                    disabled={!newCustomPosName.trim()}
-                                    className="bg-[#17524A] text-xs font-bold text-white hover:bg-[#13433c]"
+                                    disabled={isModalBusy || !isOrderDirty}
+                                    onClick={handleSaveCheckpointOrder}
+                                    className="h-10 flex-1 bg-[#17524A] text-xs font-bold text-white hover:bg-[#13433c] sm:h-8 sm:flex-none"
                                 >
-                                    Simpan & Pilih Pos
+                                    {isSavingOrder ? (
+                                        <>
+                                            <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                                            Menyimpan Urutan...
+                                        </>
+                                    ) : (
+                                        'Simpan Urutan'
+                                    )}
                                 </Button>
-                            </DialogFooter>
-                        </form>
+                            </div>
+                        </DialogFooter>
                     </DialogContent>
                 </Dialog>
             )}

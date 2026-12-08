@@ -81,6 +81,9 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($user?->hasRole('Participant')) {
                 return route('student.dashboard');
             }
+            if ($user?->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
+                return route('pickup.portal');
+            }
 
             return route('admin.dashboard');
         });

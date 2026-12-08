@@ -88,13 +88,19 @@ const PERSONA_SUBTITLE: Record<Persona, string> = {
 };
 
 export default function NationalMonitoringPage() {
-    const { persona, stats, checkpoints, todayLabel } = usePage<any>()
-        .props as {
-        persona: Persona;
-        stats: Stats;
-        checkpoints: Record<string, string>;
-        todayLabel: string;
-    };
+    const { persona, stats, checkpoints, orderedCheckpoints, todayLabel } =
+        usePage<any>().props as {
+            persona: Persona;
+            stats: Stats;
+            checkpoints: Record<string, string>;
+            orderedCheckpoints?: Array<{
+                key: string;
+                label: string;
+                order: number;
+                is_custom: boolean;
+            }>;
+            todayLabel: string;
+        };
 
     const [activeTab, setActiveTab] = useState<Persona>(
         persona ?? 'participant',
@@ -436,12 +442,16 @@ export default function NationalMonitoringPage() {
             : []),
     ];
 
-    const checkpointOptions = Object.entries(checkpoints || {}).map(
-        ([value, label]) => ({
-            value,
-            label: String(label),
-        }),
-    );
+    const checkpointOptions =
+        orderedCheckpoints && orderedCheckpoints.length > 0
+            ? orderedCheckpoints.map((cp) => ({
+                  value: cp.key,
+                  label: `${cp.order}. ${cp.label}`,
+              }))
+            : Object.entries(checkpoints || {}).map(([value, label]) => ({
+                  value,
+                  label: String(label),
+              }));
 
     return (
         <>

@@ -18,6 +18,10 @@ class AdminMiddleware
     {
         $user = $request->user();
 
+        if (Auth::check() && $user->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
+            abort(403, 'Akun PJ Driver hanya memiliki akses ke Portal Penjemputan.');
+        }
+
         if (Auth::check() && $user->hasRole('Users') && ! $user->hasRole('Participant') && ! $user->hasRole('Teacher') && ! $user->hasRole('Cabang') && ! $user->hasRole('Keuangan')) {
             abort(403, 'User does not have the right roles.');
         }

@@ -62,6 +62,7 @@ type PageProps = {
     verifyUrl: string;
     qrCodeSvg: string;
     eventInfo: EventInfo;
+    rundown?: string[];
     flash?: {
         success?: string;
         error?: string;
@@ -77,8 +78,27 @@ export default function GuestRsvpPage() {
         token,
         qrCodeSvg,
         eventInfo,
+        rundown,
         flash,
     } = usePage<PageProps>().props;
+
+    const fallbackRundown = isPress
+        ? [
+              'Registrasi (09.00 - 10.00)',
+              'Press Conference OMATIQ 2026 (10.00 - 11.30)',
+              'Ishoma (11.30 - 12.30)',
+              'Press Conference Tema Tahunan 2027 (12.30 - 14.00)',
+          ]
+        : [
+              'Pembukaan & Sambutan (08.00-09.00 WIB)',
+              "Grand Final Al-Qur'an (09.00-11.00 WIB)",
+              'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+              'Grand Final Matematika (13.30-14.30 WIB)',
+              'Pengumuman Pemenang (14.30-15.00 WIB)',
+          ];
+
+    const rundownItems =
+        rundown && rundown.length > 0 ? rundown : fallbackRundown;
 
     const picContact = supportContact ?? {
         phone: isPress ? '628994291548' : '6285732197963',
@@ -223,44 +243,11 @@ export default function GuestRsvpPage() {
                                     <span className="font-bold text-slate-500">
                                         Rangkaian Acara
                                     </span>
-                                    {isPress ? (
-                                        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold text-slate-800">
-                                            <li>Registrasi (09.00 - 10.00)</li>
-                                            <li>
-                                                Press Conference OMATIQ 2026
-                                                (10.00 - 11.30)
-                                            </li>
-                                            <li>Ishoma (11.30 - 12.30)</li>
-                                            <li>
-                                                Press Conference Tema Tahunan
-                                                2027 (12.30 - 14.00)
-                                            </li>
-                                        </ul>
-                                    ) : (
-                                        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold text-slate-800">
-                                            <li>
-                                                Pembukaan &amp; Sambutan
-                                                (08.00-09.00 WIB)
-                                            </li>
-                                            <li>
-                                                Grand Final Al-Qur&apos;an
-                                                (09.00-11.00 WIB)
-                                            </li>
-                                            <li>
-                                                Grand Final Matematika
-                                                (11.00-12.30 WIB)
-                                            </li>
-                                            <li>
-                                                Sholawat dan Senandung Islami
-                                                bersama Haddad Alwi (13.30-14.30
-                                                WIB)
-                                            </li>
-                                            <li>
-                                                Pengumuman Pemenang (14.30-15.00
-                                                WIB)
-                                            </li>
-                                        </ul>
-                                    )}
+                                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs font-semibold text-slate-800">
+                                        {rundownItems.map((item) => (
+                                            <li key={item}>{item}</li>
+                                        ))}
+                                    </ul>
                                 </div>
                             </div>
                         </div>
@@ -649,7 +636,8 @@ export default function GuestRsvpPage() {
                                                             />
                                                             <div>
                                                                 <span className="text-xs font-bold text-slate-800">
-                                                                    Membawa Pendamping
+                                                                    Membawa
+                                                                    Pendamping
                                                                     (Ajudan /
                                                                     Sekretaris)
                                                                 </span>

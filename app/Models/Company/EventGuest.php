@@ -39,6 +39,29 @@ class EventGuest extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
+    public const VIP_RUNDOWN = [
+        'Pembukaan & Sambutan (08.00-09.00 WIB)',
+        "Grand Final Al-Qur'an (09.00-11.00 WIB)",
+        'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+        'Grand Final Matematika (13.30-14.30 WIB)',
+        'Pengumuman Pemenang (14.30-15.00 WIB)',
+    ];
+
+    public const PRESS_RUNDOWN = [
+        'Registrasi (09.00 - 10.00)',
+        'Press Conference OMATIQ 2026 (10.00 - 11.30)',
+        'Ishoma (11.30 - 12.30)',
+        'Press Conference Tema Tahunan 2027 (12.30 - 14.00)',
+    ];
+
+    /**
+     * @return array<int, string>
+     */
+    public static function rundownItems(bool $isPress = false): array
+    {
+        return $isPress ? self::PRESS_RUNDOWN : self::VIP_RUNDOWN;
+    }
+
     protected function casts(): array
     {
         return [

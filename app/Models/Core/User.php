@@ -75,7 +75,7 @@ class User extends Authenticatable
 
     public function hasVerifiedEmail(): bool
     {
-        if ($this->hasRole('Teacher') || $this->hasRole('Participant')) {
+        if ($this->hasRole('Teacher') || $this->hasRole('Participant') || $this->hasRole('Driver')) {
             return true;
         }
 

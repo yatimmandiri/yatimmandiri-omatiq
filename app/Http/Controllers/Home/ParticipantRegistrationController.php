@@ -16,9 +16,9 @@ use App\Models\Company\Student;
 use App\Models\Core\Region\Province;
 use App\Models\Core\Region\Village;
 use App\Models\Core\User;
+use App\Services\Company\VerificationCheckpointService;
 use App\Services\PenyaluranService;
 use App\Settings\SiteSettings;
-use App\Settings\VerificationSettings;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -312,13 +312,19 @@ class ParticipantRegistrationController extends Controller
             abort(403, 'Akses Terminal Verifikasi dibatasi khusus untuk akun Administrator dan Verifikator.');
         }
 
+        $checkpointService = $this->checkpointService();
+        $orderedCheckpoints = $checkpointService->ordered();
+        $defaultCheckpoint = $checkpointService->defaultCheckpoint();
+        $allMap = $checkpointService->allMap();
+
         $activeDay = EventCheckInLog::activeDay();
-        $activeCheckpoint = mb_substr(trim($request->string('checkpoint')->toString()) ?: 'penginapan', 0, 50);
-        $rawLabel = trim($request->string('checkpoint_label')->toString());
-        $checkpointLabel = mb_substr(
-            $rawLabel !== '' ? $rawLabel : (EventCheckInLog::CHECKPOINT_OPTIONS[$activeCheckpoint] ?? 'Penginapan / Asrama'),
-            0,
-            100
+        $requestedCheckpoint = mb_substr(trim($request->string('checkpoint')->toString()), 0, 50);
+        $activeCheckpoint = ($requestedCheckpoint !== '' && isset($allMap[$requestedCheckpoint]))
+            ? $requestedCheckpoint
+            : $defaultCheckpoint['key'];
+        $checkpointLabel = $checkpointService->resolveCleanLabel(
+            $activeCheckpoint,
+            $request->string('checkpoint_label')->toString()
         );
 
         $inputCode = $registrationNumber ?? $request->query('q') ?? $request->query('code') ?? $request->query('reg');
@@ -362,8 +368,10 @@ class ParticipantRegistrationController extends Controller
             'activeDay' => $activeDay,
             'activeCheckpoint' => $activeCheckpoint,
             'activeCheckpointLabel' => $checkpointLabel,
-            'checkpointOptions' => EventCheckInLog::CHECKPOINT_OPTIONS,
-            'customCheckpoints' => $this->customCheckpoints(),
+            'checkpointOptions' => $checkpointService->orderedMap(),
+            'customCheckpoints' => $checkpointService->customCheckpoints(),
+            'orderedCheckpoints' => $orderedCheckpoints,
+            'hasCustomCheckpointOrder' => $checkpointService->hasCustomOrder(),
             // Backward-compatible props
             'queryRegistrationNumber' => $inputCode,
             'participant' => $persona === 'participant' ? $entity : null,
@@ -378,26 +386,9 @@ class ParticipantRegistrationController extends Controller
         ]);
     }
 
-    /**
-     * Pos/Gate kustom yang dibagikan ke seluruh akun Verifikator.
-     *
-     * @return array<int, array<string, string>>
-     */
-    private function customCheckpoints(): array
+    private function checkpointService(): VerificationCheckpointService
     {
-        $checkpoints = app(VerificationSettings::class)->custom_checkpoints ?? [];
-
-        return collect($checkpoints)
-            ->filter(fn ($checkpoint) => is_array($checkpoint)
-                && isset($checkpoint['key'], $checkpoint['label'])
-                && is_string($checkpoint['key'])
-                && is_string($checkpoint['label']))
-            ->map(fn (array $checkpoint) => [
-                'key' => $checkpoint['key'],
-                'label' => $checkpoint['label'],
-            ])
-            ->values()
-            ->all();
+        return app(VerificationCheckpointService::class);
     }
 
     /**
@@ -428,51 +419,11 @@ class ParticipantRegistrationController extends Controller
             return back()->with('error', 'Nama Pos/Gate kustom wajib diisi.');
         }
 
-        $settings = app(VerificationSettings::class);
-        $checkpoints = collect($settings->custom_checkpoints ?? [])
-            ->filter(fn ($checkpoint) => is_array($checkpoint) && isset($checkpoint['key'], $checkpoint['label']))
-            ->keyBy('key')
-            ->all();
-
-        $savedKeys = [];
-
-        foreach ($entries as $entry) {
-            $name = $this->normalizeCustomCheckpointName((string) ($entry['label'] ?? ''));
-
-            if ($name === '') {
-                continue;
-            }
-
-            $key = (string) ($entry['key'] ?? '');
-
-            if (! preg_match('/^custom_[a-z0-9_]+$/', $key)) {
-                $key = 'custom_'.(Str::slug($name, '_') ?: Str::lower(Str::random(6)));
-            }
-
-            $key = mb_substr($key, 0, 50);
-
-            $checkpoints[$key] = [
-                'key' => $key,
-                'label' => '📍 '.$name,
-            ];
-            $savedKeys[] = $key;
-        }
+        $savedKeys = $this->checkpointService()->storeCustomCheckpoints($entries, $request->user()?->id);
 
         if ($savedKeys === []) {
             return back()->with('error', 'Nama Pos/Gate kustom tidak valid.');
         }
-
-        $settings->custom_checkpoints = array_slice(array_values($checkpoints), 0, 30);
-        $settings->save();
-
-        activity('verification-checkpoint')
-            ->event('created')
-            ->withProperties([
-                'keys' => $savedKeys,
-                'checkpoints' => $settings->custom_checkpoints,
-                'user_id' => $request->user()?->id,
-            ])
-            ->log('Tambah Pos/Gate kustom verifikasi');
 
         $message = count($savedKeys) > 1
             ? count($savedKeys).' Pos/Gate kustom berhasil dibagikan ke semua akun Verifikator.'
@@ -482,40 +433,65 @@ class ParticipantRegistrationController extends Controller
     }
 
     /**
-     * Hapus Pos/Gate kustom dari seluruh akun Verifikator.
+     * Hapus Pos/Gate dari seluruh akun Verifikator.
      */
     public function destroyCustomCheckpoint(Request $request, string $key): RedirectResponse
     {
         $this->authorizeCustomCheckpointManager($request);
 
-        if (! preg_match('/^custom_[a-z0-9_]+$/', $key)) {
+        if (! preg_match('/^[a-z0-9_]+$/', $key)) {
             abort(404);
         }
 
-        $settings = app(VerificationSettings::class);
-        $checkpoints = collect($settings->custom_checkpoints ?? [])
-            ->filter(fn ($checkpoint) => is_array($checkpoint) && isset($checkpoint['key'], $checkpoint['label']))
-            ->keyBy('key');
+        $result = $this->checkpointService()->deleteCheckpoint($key, $request->user()?->id);
 
-        if (! $checkpoints->has($key)) {
-            return back()->with('error', 'Pos/Gate kustom tidak ditemukan.');
+        if ($result['status'] === 'not_found') {
+            return back()->with('error', 'Pos/Gate tidak ditemukan.');
         }
 
-        $removed = $checkpoints->pull($key);
+        if ($result['status'] === 'last_remaining') {
+            return back()->with('error', 'Minimal harus tersisa 1 Pos/Gate aktif di terminal verifikasi.');
+        }
 
-        $settings->custom_checkpoints = array_values($checkpoints->all());
-        $settings->save();
+        return back()->with('success', 'Pos/Gate "'.($result['removed']['label'] ?? $key).'" berhasil dihapus dari semua akun Verifikator.');
+    }
 
-        activity('verification-checkpoint')
-            ->event('deleted')
-            ->withProperties([
-                'key' => $key,
-                'checkpoint' => $removed,
-                'user_id' => $request->user()?->id,
-            ])
-            ->log('Hapus Pos/Gate kustom verifikasi');
+    /**
+     * Simpan urutan dinamis Pos/Gate (gabungan Pos Resmi + Pos Kustom) untuk seluruh Verifikator.
+     */
+    public function reorderCheckpoints(Request $request): RedirectResponse
+    {
+        $this->authorizeCustomCheckpointManager($request);
 
-        return back()->with('success', 'Pos/Gate kustom "'.($removed['label'] ?? $key).'" dihapus dari semua akun Verifikator.');
+        $validated = $request->validate([
+            'order' => ['required', 'array', 'min:1', 'max:60'],
+            'order.*' => ['required', 'string', 'max:50'],
+        ]);
+
+        $allMap = $this->checkpointService()->allMap();
+        $invalidKeys = array_values(array_diff($validated['order'], array_keys($allMap)));
+
+        if ($invalidKeys !== []) {
+            return back()->withErrors([
+                'order' => 'Terdapat kode Pos/Gate yang tidak dikenal: '.implode(', ', $invalidKeys),
+            ]);
+        }
+
+        $this->checkpointService()->reorder($validated['order'], $request->user()?->id);
+
+        return back()->with('success', 'Urutan alur Pos/Gate berhasil diperbarui untuk semua Verifikator.');
+    }
+
+    /**
+     * Kembalikan urutan Pos/Gate ke urutan bawaan (Pos Resmi lalu Pos Kustom).
+     */
+    public function resetCheckpointOrder(Request $request): RedirectResponse
+    {
+        $this->authorizeCustomCheckpointManager($request);
+
+        $this->checkpointService()->resetOrder($request->user()?->id);
+
+        return back()->with('success', 'Urutan Pos/Gate dikembalikan ke urutan default.');
     }
 
     private function authorizeCustomCheckpointManager(Request $request): void
@@ -527,14 +503,6 @@ class ParticipantRegistrationController extends Controller
         }
     }
 
-    private function normalizeCustomCheckpointName(string $raw): string
-    {
-        $name = preg_replace('/^[^\p{L}\p{N}]+/u', '', trim($raw)) ?? trim($raw);
-        $name = trim($name);
-
-        return mb_substr($name, 0, 60);
-    }
-
     public function checkIn(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -542,20 +510,23 @@ class ParticipantRegistrationController extends Controller
             abort(403, 'Akses Terminal Verifikasi dibatasi khusus untuk akun Administrator dan Verifikator.');
         }
 
+        $checkpointService = $this->checkpointService();
+        $validCheckpoints = array_keys($checkpointService->allMap());
+
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:120'],
-            'checkpoint' => ['required', 'string', 'max:50'],
+            'checkpoint' => ['required', 'string', 'max:50', Rule::in($validCheckpoints)],
             'checkpoint_label' => ['nullable', 'string', 'max:100'],
+        ], [
+            'checkpoint.in' => 'Kode Pos/Gate tidak valid atau sudah dihapus. Silakan pilih ulang Pos/Gate yang tersedia.',
         ]);
 
         $inputCode = trim($validated['code']);
         $activeDay = EventCheckInLog::activeDay();
-        $activeCheckpoint = mb_substr(trim($validated['checkpoint']) ?: 'penginapan', 0, 50);
-        $rawLabel = trim((string) ($validated['checkpoint_label'] ?? ''));
-        $checkpointLabel = mb_substr(
-            $rawLabel !== '' ? $rawLabel : (EventCheckInLog::CHECKPOINT_OPTIONS[$activeCheckpoint] ?? 'Penginapan / Asrama'),
-            0,
-            100
+        $activeCheckpoint = trim($validated['checkpoint']);
+        $checkpointLabel = $checkpointService->resolveCleanLabel(
+            $activeCheckpoint,
+            $validated['checkpoint_label'] ?? null
         );
 
         $resolved = $this->resolveVerifyTarget($inputCode, $activeDay);

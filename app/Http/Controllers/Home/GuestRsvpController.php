@@ -83,6 +83,7 @@ class GuestRsvpController extends Controller
                     'venue' => "Auditorium Abdurrahman Saleh RRI\nJl. Medan Merdeka Barat, Kec. Gambir, Jakarta Pusat",
                     'organizer' => '',
                 ],
+            'rundown' => EventGuest::rundownItems($isPress),
             'pageTitle' => "Konfirmasi Kehadiran VIP — {$guest->name}",
             'meta' => [
                 'title' => "Konfirmasi Kehadiran VIP — {$guest->name}",

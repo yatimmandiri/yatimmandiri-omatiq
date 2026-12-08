@@ -54,6 +54,10 @@ class FortifyServiceProvider extends ServiceProvider
                         return redirect()->intended(route('student.dashboard'));
                     }
 
+                    if ($user?->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
+                        return redirect()->intended(route('pickup.portal'));
+                    }
+
                     return redirect()->intended(route('admin.dashboard'));
                 }
             };
