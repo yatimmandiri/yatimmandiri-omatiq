@@ -6,6 +6,7 @@ use Database\Seeders\UserRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -424,4 +425,55 @@ test('committee getData endpoint respects perPage, sorting and page parameters f
     ]));
     $resSort->assertOk();
     expect($resSort->json('data.0.name'))->toBe('Panitia Nomor 1');
+});
+
+test('administrator can bulk download selected committee id cards while non-admin is forbidden', function () {
+    Role::firstOrCreate(['name' => 'Cabang', 'guard_name' => 'web']);
+
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $crewActive = EventCommittee::create([
+        'code' => 'CREW-00901',
+        'created_by' => $admin->id,
+        'name' => 'Panitia Aktif',
+        'division' => 'Acara & Lomba',
+        'gender' => 'male',
+        'status' => 'active',
+        'event_year' => 2026,
+    ]);
+
+    $crewInactive = EventCommittee::create([
+        'code' => 'CREW-00902',
+        'created_by' => $admin->id,
+        'name' => 'Panitia Nonaktif',
+        'division' => 'Logistik',
+        'gender' => 'female',
+        'status' => 'inactive',
+        'event_year' => 2026,
+    ]);
+
+    $response = $this->actingAs($admin)->post(route('admin.companies.committees.bulk-cards'), [
+        'ids' => [$crewActive->id, $crewInactive->id],
+    ]);
+
+    $response->assertOk()
+        ->assertSee('Panitia Aktif')
+        ->assertSee('Panitia Nonaktif')
+        ->assertSee('CREW-00901')
+        ->assertSee('CREW-00902')
+        ->assertSee('Download / Simpan PDF (2)', false)
+        ->assertSee('Cetak Semua');
+
+    expect(substr_count($response->getContent(), 'class="bulk-print-page"'))->toBe(2);
+
+    $cabang = User::factory()->create([
+        'email_verified_at' => now(),
+        'branch' => 'SURABAYA',
+    ]);
+    $cabang->assignRole('Cabang');
+
+    $this->actingAs($cabang)
+        ->post(route('admin.companies.committees.bulk-cards'), ['ids' => [$crewActive->id]])
+        ->assertForbidden();
 });

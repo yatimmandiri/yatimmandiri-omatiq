@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kartu-Panitia-OMATIQ-{{ $committeeIdFormatted }}-{{ $committee->name }}</title>
+    <title>
+        @if(!empty($isBulk))
+            Download-ID-Card-Panitia-OMATIQ-{{ count($bulkCards) }}-Kartu
+        @else
+            Kartu-Panitia-OMATIQ-{{ $committeeIdFormatted }}-{{ $committee->name }}
+        @endif
+    </title>
     <link rel="icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}" type="image/png">
     <link rel="shortcut icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}" type="image/png">
     <link rel="apple-touch-icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}">
@@ -1288,19 +1294,86 @@
                 bottom: 4.5mm !important;
                 font-size: 6.5pt !important;
             }
-                bottom: 8mm !important;
-                font-size: 7pt !important;
-            }
 
             .badge-punch-slot {
                 border: 0.5px solid rgba(255, 255, 255, 0.4) !important;
             }
+
+            .bulk-print-stack {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                gap: 0 !important;
+            }
+
+            .bulk-print-page {
+                display: block !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+            }
+
+            .bulk-print-page:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+        }
+
+        .bulk-print-stack {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            width: 100%;
+        }
+
+        .bulk-print-page {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
         }
     </style>
 </head>
 <body>
 
     @if(empty($isPdf))
+    @if(!empty($isBulk))
+    <!-- Bulk Download / Print Toolbar -->
+    <header class="toolbar no-print">
+        <div class="toolbar-brand">
+            <img src="{{ asset('assets/images/LOGO OMATIQ.png') }}" alt="Logo OMATIQ 2026">
+            <div>
+                <div class="toolbar-title">Download &amp; Cetak Massal ID Card Panitia • OMATIQ 2026</div>
+                <div class="toolbar-subtitle">{{ count($bulkCards) }} Kartu Terpilih (1 Kartu Depan &amp; Belakang per Lembar A4)</div>
+            </div>
+        </div>
+
+        <div class="toolbar-actions">
+            <button type="button" class="btn-print" onclick="window.print()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download / Simpan PDF ({{ count($bulkCards) }})
+            </button>
+            <button type="button" class="btn-view-mode active" onclick="window.print()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                Cetak Semua
+            </button>
+        </div>
+    </header>
+
+    <div class="status-banner verified no-print">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            <span><strong>SIAP UNDUH &amp; CETAK:</strong> Pilih <strong>Simpan sebagai PDF (Save as PDF)</strong> di dialog untuk menyimpan ke perangkat Anda, atau pilih printer untuk langsung mencetak seluruh {{ count($bulkCards) }} kartu.</span>
+        </div>
+        <span style="font-size: 11px; font-weight: 800; color: #047857; background: rgba(16, 185, 129, 0.2); padding: 3px 8px; border-radius: 6px;">
+            {{ count($bulkCards) }} KARTU
+        </span>
+    </div>
+    @else
     <!-- Ambient Glass Toolbar -->
     <header class="toolbar no-print">
         <div class="toolbar-brand">
@@ -1354,9 +1427,19 @@
     </div>
     @endif
     @endif
+    @endif
 
     <!-- Cards Main Stage -->
     <main class="cards-stage">
+        @if(!empty($isBulk))
+        <div class="bulk-print-stack">
+            @foreach($bulkCards as $cardItem)
+            <div class="bulk-print-page">
+                @include('cards.partials.committee-sheet', array_merge($cardItem, ['isBulk' => true, 'isPdf' => $isPdf ?? false]))
+            </div>
+            @endforeach
+        </div>
+        @else
 
         <!-- ================= 1. VIRTUAL 3D COMMITTEE PASS STAGE ================= -->
         <div class="virtual-stage" id="virtualStage">
@@ -1522,118 +1605,15 @@
         </div>
 
         <!-- ================= 2. PRINT SHEET PREVIEW (A4 Folding Pass) ================= -->
-        <div class="print-sheet" id="printSheet">
-
-            <!-- FRONT CARD (Left Side in Folding Layout) -->
-            <div class="cut-guide-border">
-                <div class="omatiq-card card-front">
-                    <!-- Decorative Tech Corner Patterns -->
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-top-left" alt="" aria-hidden="true">
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-bottom-right" alt="" aria-hidden="true">
-
-                    <!-- Punch slot for lanyard pass -->
-                    <div class="badge-punch-slot"></div>
-
-                    @if(! $isVerified)
-                    <div class="badge-unverified-overlay">
-                        AKUN PANITIA NON-AKTIF / PENDING
-                    </div>
-                    @endif
-
-                    <!-- Centered Header YM Logo -->
-                    <div class="card-header-logo">
-                        <img src="{{ asset('assets/images/icon-omatiq.png') }}" alt="Logo OMATIQ 2026" class="logo-omatiq">
-                        <img src="{{ asset('assets/images/icon-ym.png') }}" alt="Yatim Mandiri" class="logo-ym">
-                    </div>
-
-                    <!-- Label Panitia (Vector Banner Typography) -->
-                    <div class="committee-badge-pill">Panitia</div>
-
-                    <!-- Official Title OMATIQ 2026 -->
-                    <div class="card-title-wrap">
-                        <img src="{{ asset('assets/images/Tulisan Omatiq Putih.png') }}" class="card-title-img" alt="OMATIQ 2026">
-                    </div>
-
-                    <!-- Transparent Glass Data Box -->
-                    <div class="committee-data-box">
-                        <!-- Mascots Peeking at Top-Right Corner Outside the Box -->
-                        <div class="card-mascot-corner">
-                            <img src="{{ asset('assets/images/Zakki Amila Atas.png') }}" class="card-mascot-img" alt="Zakki & Amila">
-                        </div>
-
-                        <div class="committee-name">{{ $committee->name }}</div>
-                        @if($committee->position || $committee->division)
-                        <div class="committee-meta">
-                            {{ $committee->position ?: 'Panitia Pelaksana' }} • {{ $committee->division }}
-                            @if($committee->branch)
-                            <br><span class="committee-branch">{{ $committee->branch }}</span>
-                            @endif
-                        </div>
-                        @endif
-                        <div class="committee-id-badge">{{ $committeeIdFormatted }}</div>
-
-                        <div class="data-divider"></div>
-
-                        <!-- HD Sponsors -->
-                        <div class="card-sponsors-wrap">
-                            <div class="sponsors-label">Supported by:</div>
-                            <div class="sponsors-banner">
-                                <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor OMATIQ" class="sponsors-banner-img">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Official Website URL on Front -->
-                    <div class="card-front-web">www.omatiq.com</div>
-                </div>
-            </div>
-
-            <!-- FOLD GUIDE DIVIDER -->
-            <div class="fold-divider">
-                <div class="fold-label">Garis Lipat Tengah</div>
-            </div>
-
-            <!-- BACK CARD (Right Side in Folding Layout) -->
-            <div class="cut-guide-border">
-                <div class="omatiq-card card-back">
-                    <!-- Decorative Tech Corner Patterns -->
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-top-left" alt="" aria-hidden="true">
-                    <img src="{{ asset('assets/images/elect-non-pendamping.png') }}" class="card-corner-pattern pattern-bottom-right" alt="" aria-hidden="true">
-
-                    <!-- Punch slot for lanyard pass -->
-                    <div class="badge-punch-slot"></div>
-
-                    <!-- Title OMATIQ 2026 -->
-                    <div class="card-back-title-wrap">
-                        <img src="{{ asset('assets/images/Tulisan Omatiq Putih.png') }}" class="card-back-title-img" alt="OMATIQ 2026">
-                    </div>
-
-                    <!-- HD Mascots on Left & Right (Single Instance, Zero Double Image) -->
-                    <img src="{{ asset('assets/images/Zakki Window Hi.png') }}" class="mascot-back-zakki" alt="Zakki">
-                    <img src="{{ asset('assets/images/Amila Window Hi.png') }}" class="mascot-back-amila" alt="Amila">
-
-                    <!-- Centered QR Container -->
-                    <div class="committee-qr-box">
-                        <div class="qr-svg-wrapper">
-                            {!! $qrCodeSvg !!}
-
-                            @if(! $isVerified)
-                            <div class="qr-lock-container">
-                                <div class="qr-void-banner">SECURITY VOID • INACTIVE</div>
-                                <div class="lock-badge-icon">🔒</div>
-                                <div class="lock-badge-title">AKSES TERKUNCI</div>
-                                <div class="lock-badge-subtitle">Menunggu aktivasi panitia oleh Administrator</div>
-                            </div>
-                            @endif
-                        </div>
-                    </div>
-
-                    <!-- Official Website URL -->
-                    <div class="card-back-web">www.omatiq.com</div>
-                </div>
-            </div>
-
-        </div>
+        @include('cards.partials.committee-sheet', [
+            'committee' => $committee,
+            'committeeIdFormatted' => $committeeIdFormatted,
+            'qrCodeSvg' => $qrCodeSvg,
+            'isVerified' => $isVerified,
+            'isPdf' => $isPdf ?? false,
+            'isBulk' => false,
+        ])
+        @endif
 
         <!-- Print Instructions Panel -->
         <div class="print-instructions no-print" id="printInstructions">
@@ -1652,7 +1632,7 @@
 
     </main>
 
-    @if(empty($isPdf))
+    @if(empty($isPdf) && empty($isBulk))
     <script>
         (function() {
             // State

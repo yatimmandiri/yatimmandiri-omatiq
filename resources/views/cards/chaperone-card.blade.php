@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kartu-Pendamping-OMATIQ-{{ $chaperoneIdFormatted }}-{{ $chaperone->name }}</title>
+    <title>
+        @if(!empty($isBulk))
+            Download-ID-Card-Pendamping-OMATIQ-{{ count($bulkCards) }}-Kartu
+        @else
+            Kartu-Pendamping-OMATIQ-{{ $chaperoneIdFormatted }}-{{ $chaperone->name }}
+        @endif
+    </title>
     <link rel="icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}" type="image/png">
     <link rel="shortcut icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}" type="image/png">
     <link rel="apple-touch-icon" href="{{ asset('assets/images/LOGO OMATIQ-Fav.png') }}">
@@ -1089,6 +1095,21 @@
             }
         }
 
+        .bulk-print-stack {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            width: 100%;
+        }
+
+        .bulk-print-page {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+
         /* ================= STRICT PRINT STYLES ================= */
         @media print {
             body {
@@ -1364,12 +1385,63 @@
                 break-before: page !important;
                 margin-top: 10mm !important;
             }
+
+            .bulk-print-stack {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                gap: 0 !important;
+            }
+
+            .bulk-print-page {
+                display: block !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+            }
+
+            .bulk-print-page:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
         }
     </style>
 </head>
 <body>
 
     @if(empty($isPdf))
+    @if(!empty($isBulk))
+    <!-- Bulk Download / Print Toolbar -->
+    <div class="toolbar">
+        <div class="toolbar-brand">
+            <img src="{{ asset('assets/images/icon-omatiq.png') }}" alt="OMATIQ 2026">
+            <div>
+                <div class="toolbar-title">Download &amp; Cetak Massal ID Card Pendamping • OMATIQ 2026</div>
+                <div class="toolbar-subtitle">{{ count($bulkCards) }} Kartu Terpilih (1 Kartu Depan &amp; Belakang per Lembar A4)</div>
+            </div>
+        </div>
+
+        <div class="toolbar-actions">
+            <button type="button" class="btn-print" onclick="window.print()" title="Unduh / Simpan PDF ke Device">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download / Simpan PDF ({{ count($bulkCards) }})</span>
+            </button>
+            <button type="button" class="btn-view-mode active" onclick="window.print()" title="Langsung Cetak Semua Kartu">
+                <span>Cetak Semua</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="status-banner verified">
+        <div>
+            <strong>&#10003; SIAP UNDUH &amp; CETAK</strong> &mdash; Pilih <strong>Simpan sebagai PDF (Save as PDF)</strong> di dialog untuk menyimpan ke perangkat Anda, atau pilih printer untuk langsung mencetak seluruh {{ count($bulkCards) }} kartu.
+        </div>
+        <div>{{ count($bulkCards) }} KARTU</div>
+    </div>
+    @else
     <!-- Floating Ambient Toolbar -->
     <div class="toolbar">
         <div class="toolbar-brand">
@@ -1412,9 +1484,19 @@
         </div>
     @endif
     @endif
+    @endif
 
     <!-- Cards Container Stage -->
     <div class="cards-stage">
+        @if(!empty($isBulk))
+        <div class="bulk-print-stack">
+            @foreach($bulkCards as $cardItem)
+            <div class="bulk-print-page">
+                @include('cards.partials.chaperone-sheet', array_merge($cardItem, ['isBulk' => true, 'isPdf' => $isPdf ?? false]))
+            </div>
+            @endforeach
+        </div>
+        @else
 
         @if(empty($isPdf))
         <!-- ================= VIRTUAL 3D CHAPERONE PASS STAGE ================= -->
@@ -1590,116 +1672,14 @@
         @endif
 
         <!-- ================= PRINT SHEET (FLAT DUPLEX / FOLDING PASS) ================= -->
-        <div class="print-sheet {{ !empty($isPdf) ? 'is-visible' : '' }}" id="printSheet">
-            
-            <!-- SISI DEPAN (FRONT CARD) -->
-            <div class="omatiq-card card-front">
-                <!-- Decorative Tech Corner Patterns -->
-                <img src="{{ asset('assets/images/elect-pendamping.png') }}" class="card-corner-pattern pattern-top-left" alt="" aria-hidden="true">
-                <img src="{{ asset('assets/images/elect-pendamping.png') }}" class="card-corner-pattern pattern-bottom-right" alt="" aria-hidden="true">
-                <div class="badge-punch-slot"></div>
-
-                <!-- Warning Badge: Hanya ditampilkan jika pendamping belum terverifikasi -->
-                @if(empty($isVerified))
-                <div class="badge-unverified-overlay">
-                    PENDAMPING NASIONAL • MENUNGGU VERIFIKASI
-                </div>
-                @endif
-
-                <!-- Center Header YM Logo -->
-                <div class="card-header-logo">
-                    <img src="{{ asset('assets/images/icon-omatiq.png') }}" alt="OMATIQ">
-                    <img src="{{ asset('assets/images/icon-ym.png') }}" alt="Yatim Mandiri">
-                </div>
-
-                <!-- Label Pendamping (Gradient Horizontal Banner) -->
-                <div class="committee-badge-pill">
-                    Pendamping
-                </div>
-
-                <!-- Official HD Title -->
-                <div class="card-title-wrap">
-                    <img src="{{ asset('assets/images/Tulisan Omatiq.png') }}" alt="OMATIQ 2026 Building Future Innovator" class="card-title-img">
-                </div>
-
-                <!-- Center Frosted Data Box: Nama & Data Pendamping -->
-                <div class="committee-data-box">
-                    <!-- Mascot Top-Right Corner -->
-                    <div class="card-mascot-corner">
-                        <img src="{{ asset('assets/images/Zakki Amila Atas.png') }}" alt="Zakki & Amila" class="card-mascot-img">
-                    </div>
-
-                    <div class="committee-name" title="{{ $chaperone->name }}">
-                        {{ $chaperone->name }}
-                    </div>
-                    <div class="committee-meta">
-                        {{ $chaperone->position ?? 'Guru Pembimbing Cabang' }}
-                    </div>
-                    <div class="committee-branch">
-                        CABANG {{ strtoupper($chaperone->branch ?? $chaperone->regency?->name ?? 'KANTOR PUSAT') }}
-                    </div>
-                    <div class="committee-id-badge">
-                        {{ $chaperoneIdFormatted }}
-                    </div>
-
-                    <div class="data-divider"></div>
-
-                    <!-- Supported by: Unified HD Sponsors Banner -->
-                    <div class="card-sponsors-wrap">
-                        <div class="sponsors-label">Supported by:</div>
-                        <div class="sponsors-banner-wrap">
-                            <img src="{{ asset('assets/images/sponsor.png') }}" alt="Sponsor Resmi OMATIQ 2026" class="sponsor-banner-img">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Website URL at Bottom -->
-                <div class="card-front-web">www.omatiq.com</div>
-            </div>
-
-            <!-- Central Fold / Cut Guide Line -->
-            <div class="fold-divider">
-                <span class="fold-label">GARIS LIPAT / POTONG</span>
-            </div>
-
-            <!-- SISI BELAKANG (BACK CARD) -->
-            <div class="omatiq-card card-back">
-                <!-- Decorative Tech Corner Patterns -->
-                <img src="{{ asset('assets/images/elect-pendamping.png') }}" class="card-corner-pattern pattern-top-left" alt="" aria-hidden="true">
-                <img src="{{ asset('assets/images/elect-pendamping.png') }}" class="card-corner-pattern pattern-bottom-right" alt="" aria-hidden="true">
-                <div class="badge-punch-slot"></div>
-
-                <!-- Back Title OMATIQ 2026 -->
-                <div class="card-back-title-wrap">
-                    <img src="{{ asset('assets/images/Tulisan Omatiq.png') }}" alt="OMATIQ 2026 Building Future Innovator" class="card-back-title-img">
-                </div>
-
-                <!-- Mascots Left & Right -->
-                <img src="{{ asset('assets/images/Zakki Window Hi.png') }}" alt="Zakki" class="mascot-back-zakki">
-                <img src="{{ asset('assets/images/Amila Window Hi.png') }}" alt="Amila" class="mascot-back-amila">
-
-                <!-- Center QR Code Scanner -->
-                <div class="committee-qr-box">
-                    <div class="qr-svg-wrapper">
-                        {!! $qrCodeSvg !!}
-
-                        @if(empty($isVerified))
-                        <!-- Security Lock Overlay if Unverified -->
-                        <div class="qr-lock-container">
-                            <div class="qr-void-banner">⛔ BELUM TERVERIFIKASI ⛔</div>
-                            <div class="lock-badge-icon">🔒</div>
-                            <div class="lock-badge-title">SCAN TERKUNCI</div>
-                            <div class="lock-badge-subtitle">Barcode otomatis aktif setelah disetujui resmi admin</div>
-                        </div>
-                        @endif
-                    </div>
-                </div>
-
-                <!-- Website URL at Bottom -->
-                <div class="card-back-web">www.omatiq.com</div>
-            </div>
-
-        </div>
+        @include('cards.partials.chaperone-sheet', [
+            'chaperone' => $chaperone,
+            'chaperoneIdFormatted' => $chaperoneIdFormatted,
+            'qrCodeSvg' => $qrCodeSvg,
+            'isVerified' => $isVerified,
+            'isPdf' => $isPdf ?? false,
+            'isBulk' => false,
+        ])
 
         @if(empty($isPdf))
         <!-- Instruction Note for Printing -->
@@ -1707,10 +1687,11 @@
             <strong>Petunjuk Pencetakan:</strong> Gunakan kertas <em>Art Paper / Brief Card 210-260 gsm</em> ukuran A4. Pilih skala <strong>100% (Actual Size)</strong> pada jendela cetak printer untuk hasil dimensi kartu standar lanyard (86 mm &times; 136.5 mm). Lipat mengikuti garis tengah atau potong rapi untuk dimasukkan ke dalam plastik mika / holder ID card.
         </div>
         @endif
+        @endif
 
     </div>
 
-    @if(empty($isPdf))
+    @if(empty($isPdf) && empty($isBulk))
     <script>
         // State variables
         let isFlipped = false;
