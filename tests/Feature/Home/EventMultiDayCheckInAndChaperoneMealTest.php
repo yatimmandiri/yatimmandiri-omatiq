@@ -466,3 +466,102 @@ test('administrator can reset check-in logs', function () {
         ->and($audit->properties['deleted_logs'][0]['checkpoint'])->toBe('penginapan')
         ->and($audit->properties['deleted_logs'][0]['event_date'])->toBe(today()->toDateString());
 });
+
+test('verifikator can perform batch event kit handover via chaperone for verified national students and rejects unassigned students', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $verifikator = User::factory()->create(['email_verified_at' => now()]);
+    $verifikator->assignRole('Verifikator');
+
+    $chaperone = NationalChaperone::create([
+        'created_by' => $admin->id,
+        'branch' => 'Surabaya',
+        'name' => 'Ustadz Ahmad Fauzan',
+        'nik' => '3578012345670901',
+        'gender' => 'male',
+        'phone' => '081234567901',
+        'status' => 'verified',
+        'shirt_size' => 'XL',
+    ]);
+
+    $student1 = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0901',
+        'status' => 'verified',
+    ]);
+    $nat1 = NationalParticipant::create([
+        'participant_id' => $student1->id,
+        'shirt_size' => 'M',
+        'status' => 'verified',
+    ]);
+
+    $student2 = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0902',
+        'status' => 'verified',
+    ]);
+    $nat2 = NationalParticipant::create([
+        'participant_id' => $student2->id,
+        'shirt_size' => 'L',
+        'status' => 'waiting_confirmation',
+    ]);
+
+    $otherStudent = Participant::factory()->create([
+        'registration_number' => 'NO.OMQ-20261104-0903',
+        'status' => 'verified',
+    ]);
+    $natOther = NationalParticipant::create([
+        'participant_id' => $otherStudent->id,
+        'shirt_size' => 'S',
+        'status' => 'verified',
+    ]);
+
+    $chaperone->participants()->attach([$student1->id, $student2->id]);
+
+    // Unassigned student must be rejected
+    $this->actingAs($verifikator)
+        ->post(route('home.verification.pack.handover-chaperone-students'), [
+            'chaperone_id' => $chaperone->id,
+            'participant_ids' => [$otherStudent->id],
+            'include_chaperone' => false,
+        ])
+        ->assertSessionHas('error');
+
+    expect($natOther->fresh()->pack_received_at)->toBeNull();
+
+    // Batch handover for verified student1 + chaperone self, skipping unverified student2
+    $this->actingAs($verifikator)
+        ->post(route('home.verification.pack.handover-chaperone-students'), [
+            'chaperone_id' => $chaperone->id,
+            'participant_ids' => [$student1->id, $student2->id],
+            'include_chaperone' => true,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($nat1->fresh()->pack_received_at)->not->toBeNull()
+        ->and($nat1->fresh()->pack_received_by)->toBe($verifikator->id)
+        ->and($nat2->fresh()->pack_received_at)->toBeNull()
+        ->and($chaperone->fresh()->pack_received_at)->not->toBeNull()
+        ->and($chaperone->fresh()->pack_received_by)->toBe($verifikator->id);
+
+    // Repeating same batch handover is idempotent (info flash)
+    $this->actingAs($verifikator)
+        ->post(route('home.verification.pack.handover-chaperone-students'), [
+            'chaperone_id' => $chaperone->id,
+            'participant_ids' => [$student1->id],
+            'include_chaperone' => true,
+        ])
+        ->assertSessionHas('info');
+
+    // Chaperone payload reflects accurate national pack_received_at status
+    $formattedCode = 'OFF-'.str_pad((string) $chaperone->id, 5, '0', STR_PAD_LEFT);
+    $this->actingAs($verifikator)
+        ->get(route('home.registration.verify', ['registrationNumber' => $formattedCode]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('persona', 'chaperone')
+            ->where('entity.pack_is_received', true)
+            ->where('entity.participants.0.pack_is_received', true)
+            ->where('entity.participants.1.pack_is_received', false)
+        );
+});

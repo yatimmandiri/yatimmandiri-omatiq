@@ -853,7 +853,10 @@ class ParticipantRegistrationController extends Controller
                 'is_binaan' => (bool) $p->student?->is_binaan,
                 'photo_url' => $p->student?->photo_url,
                 'shirt_size' => $p->national?->shirt_size ?? '-',
-                'pack_is_received' => ! is_null($p->pack_received_at),
+                'pack_is_received' => ! is_null($p->national?->pack_received_at),
+                'pack_received_at' => $p->national?->pack_received_at
+                    ? $p->national->pack_received_at->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i').' WIB'
+                    : null,
                 'national_status' => $p->national?->status ?? 'unconfirmed',
                 'is_national_verified' => $p->national?->status === 'verified',
                 'consumption' => $consumptionMap[$p->id] ?? null,
@@ -1023,6 +1026,10 @@ class ParticipantRegistrationController extends Controller
             'force' => 'nullable|boolean',
         ]);
 
+        if (! $user->hasRole('Administrators') && $validated['type'] === 'participant') {
+            return back()->with('error', 'Pengambilan konsumsi peserta dialihkan melalui scan barcode Pendamping.');
+        }
+
         // Hanya Administrator yang diizinkan melakukan bypass jeda 2 jam
         $force = $user->hasRole('Administrators') && $request->boolean('force');
 
@@ -1052,6 +1059,10 @@ class ParticipantRegistrationController extends Controller
             'type' => 'required|in:participant,chaperone',
             'id' => 'required|integer',
         ]);
+
+        if (! $user->hasRole('Administrators') && $validated['type'] === 'participant') {
+            return back()->with('error', 'Pengambilan Event Kit & Kaos peserta dialihkan melalui scan barcode Pendamping.');
+        }
 
         EventConsumptionLog::query()
             ->forTarget($validated['type'], (int) $validated['id'])
@@ -1167,16 +1178,23 @@ class ParticipantRegistrationController extends Controller
 
         $validated = $request->validate([
             'chaperone_id' => 'required|integer|exists:national_chaperones,id',
-            'participant_ids' => 'required|array|min:1',
+            'participant_ids' => 'nullable|array',
             'participant_ids.*' => 'integer|exists:participants,id',
             'include_chaperone' => 'nullable|boolean',
             'force' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
         ]);
 
+        $participantIds = array_values(array_unique(array_map('intval', $validated['participant_ids'] ?? [])));
+        $includeChaperone = (bool) ($validated['include_chaperone'] ?? false);
+
+        if (empty($participantIds) && ! $includeChaperone) {
+            return back()->with('error', 'Pilih minimal satu anggota rombongan atau pendamping untuk pengambilan konsumsi.');
+        }
+
         $chaperone = NationalChaperone::findOrFail($validated['chaperone_id']);
         $assignedIds = $chaperone->participants()->pluck('participants.id')->all();
-        $unauthorizedIds = array_diff($validated['participant_ids'], $assignedIds);
+        $unauthorizedIds = array_diff($participantIds, $assignedIds);
 
         if (! empty($unauthorizedIds)) {
             return back()->with('error', 'Terdapat peserta yang tidak terdaftar dalam rombongan pendamping ini.');
@@ -1187,9 +1205,9 @@ class ParticipantRegistrationController extends Controller
 
         $result = EventConsumptionLog::redeemBatchForChaperoneStudents(
             $chaperone,
-            $validated['participant_ids'],
+            $participantIds,
             $user->id,
-            includeChaperone: (bool) ($validated['include_chaperone'] ?? false),
+            includeChaperone: $includeChaperone,
             force: $force,
             customNotes: $validated['notes'] ?? null,
         );
@@ -1212,6 +1230,10 @@ class ParticipantRegistrationController extends Controller
             'type' => 'required|in:participant,chaperone',
             'id' => 'required|integer',
         ]);
+
+        if (! $user->hasRole('Administrators') && $validated['type'] === 'participant') {
+            return back()->with('error', 'Pengambilan Event Kit & Kaos peserta dialihkan melalui scan barcode Pendamping.');
+        }
 
         if ($validated['type'] === 'participant') {
             $participant = Participant::with(['student', 'national'])->findOrFail($validated['id']);
@@ -1258,6 +1280,120 @@ class ParticipantRegistrationController extends Controller
         return back()->with('success', "Event Kit & Kaos berhasil diserahkan kepada {$displayName}!");
     }
 
+    public function handoverChaperoneStudents(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasAnyRole(['Administrators', 'Verifikator'])) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'chaperone_id' => 'required|integer|exists:national_chaperones,id',
+            'participant_ids' => 'nullable|array',
+            'participant_ids.*' => 'integer|exists:participants,id',
+            'include_chaperone' => 'nullable|boolean',
+        ]);
+
+        $participantIds = array_values(array_unique(array_map('intval', $validated['participant_ids'] ?? [])));
+        $includeChaperone = (bool) ($validated['include_chaperone'] ?? false);
+
+        if (empty($participantIds) && ! $includeChaperone) {
+            return back()->with('error', 'Pilih minimal satu peserta atau pendamping untuk serah terima Event Kit & Kaos.');
+        }
+
+        $chaperone = NationalChaperone::findOrFail($validated['chaperone_id']);
+        $assignedIds = $chaperone->participants()->pluck('participants.id')->all();
+        $unauthorizedIds = array_diff($participantIds, $assignedIds);
+
+        if (! empty($unauthorizedIds)) {
+            return back()->with('error', 'Terdapat peserta yang tidak terdaftar dalam rombongan pendamping ini.');
+        }
+
+        $lock = Cache::lock("pack_handover_chaperone_{$chaperone->id}", 10);
+
+        $outcome = $lock->block(5, function () use ($chaperone, $participantIds, $includeChaperone, $user) {
+            return DB::transaction(function () use ($chaperone, $participantIds, $includeChaperone, $user) {
+                $handedNames = [];
+                $alreadyReceivedCount = 0;
+                $ineligibleCount = 0;
+
+                if ($includeChaperone) {
+                    $freshChaperone = NationalChaperone::query()->whereKey($chaperone->id)->lockForUpdate()->first();
+                    if ($freshChaperone) {
+                        if ($freshChaperone->status !== 'verified') {
+                            $ineligibleCount++;
+                        } elseif ($freshChaperone->pack_received_at !== null) {
+                            $alreadyReceivedCount++;
+                        } else {
+                            $freshChaperone->update([
+                                'pack_received_at' => now(),
+                                'pack_received_by' => $user->id,
+                            ]);
+                            $handedNames[] = "{$freshChaperone->name} (Pendamping)";
+                        }
+                    }
+                }
+
+                if (! empty($participantIds)) {
+                    $participants = Participant::query()
+                        ->with(['student:id,full_name', 'national'])
+                        ->whereIn('id', $participantIds)
+                        ->get();
+
+                    foreach ($participants as $participant) {
+                        $national = $participant->national;
+                        if (! $national || $national->status !== 'verified') {
+                            $ineligibleCount++;
+
+                            continue;
+                        }
+
+                        $lockedNational = $national->newQuery()
+                            ->whereKey($national->id)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (! $lockedNational || $lockedNational->pack_received_at !== null) {
+                            $alreadyReceivedCount++;
+
+                            continue;
+                        }
+
+                        $lockedNational->update([
+                            'pack_received_at' => now(),
+                            'pack_received_by' => $user->id,
+                        ]);
+                        $handedNames[] = $participant->student?->full_name ?? $participant->registration_number;
+                    }
+                }
+
+                return [
+                    'handed_count' => count($handedNames),
+                    'already_received_count' => $alreadyReceivedCount,
+                    'ineligible_count' => $ineligibleCount,
+                ];
+            });
+        });
+
+        if ($outcome['handed_count'] === 0) {
+            if ($outcome['already_received_count'] > 0) {
+                return back()->with('info', 'Seluruh Event Kit & Kaos yang dipilih sudah diserahkan sebelumnya.');
+            }
+
+            return back()->with('error', 'Peserta/Pendamping terpilih belum berstatus terverifikasi di Babak Nasional sehingga belum dapat menerima Event Kit & Kaos.');
+        }
+
+        $formattedId = 'OFF-'.str_pad((string) $chaperone->id, 5, '0', STR_PAD_LEFT);
+        $message = "Event Kit & Kaos berhasil diserahkan untuk {$outcome['handed_count']} orang melalui Pendamping {$chaperone->name} ({$formattedId}).";
+
+        if ($outcome['already_received_count'] > 0 || $outcome['ineligible_count'] > 0) {
+            $skipped = $outcome['already_received_count'] + $outcome['ineligible_count'];
+            $message .= " ({$skipped} lainnya dilewati karena sudah menerima / belum terverifikasi nasional.)";
+        }
+
+        return back()->with('success', $message);
+    }
+
     public function resetPack(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -1269,6 +1405,10 @@ class ParticipantRegistrationController extends Controller
             'type' => 'required|in:participant,chaperone',
             'id' => 'required|integer',
         ]);
+
+        if (! $user->hasRole('Administrators') && $validated['type'] === 'participant') {
+            return back()->with('error', 'Pengambilan Event Kit & Kaos peserta dialihkan melalui scan barcode Pendamping.');
+        }
 
         if ($validated['type'] === 'participant') {
             $participant = Participant::with('national')->findOrFail($validated['id']);

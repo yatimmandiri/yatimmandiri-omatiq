@@ -9,6 +9,9 @@ type OperationalTopBarProps = {
     icon: ReactNode;
     adminHref?: string;
     showAdminLink?: boolean;
+    switchHref?: string;
+    switchLabel?: string;
+    switchIcon?: ReactNode;
     onRefresh?: () => void;
 };
 
@@ -18,6 +21,9 @@ export function OperationalTopBar({
     icon,
     adminHref = '/admin/dashboard',
     showAdminLink = false,
+    switchHref,
+    switchLabel,
+    switchIcon,
     onRefresh,
 }: OperationalTopBarProps) {
     return (
@@ -38,6 +44,19 @@ export function OperationalTopBar({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                    {switchHref && switchLabel && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            asChild
+                            className="h-8 border-white/30 bg-white/10 px-2.5 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
+                        >
+                            <Link href={switchHref}>
+                                {switchIcon}
+                                {switchLabel}
+                            </Link>
+                        </Button>
+                    )}
                     {showAdminLink && (
                         <Button
                             size="sm"

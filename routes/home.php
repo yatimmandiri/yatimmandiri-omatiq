@@ -64,6 +64,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Operasional Logistik Serah Terima Pack & Kaos (Hari 1)
     Route::post('/verifikasi/pack/handover', [ParticipantRegistrationController::class, 'handoverPack'])->name('home.verification.pack.handover');
+    Route::post('/verifikasi/pack/handover-chaperone-students', [ParticipantRegistrationController::class, 'handoverChaperoneStudents'])->name('home.verification.pack.handover-chaperone-students');
     Route::post('/verifikasi/pack/reset', [ParticipantRegistrationController::class, 'resetPack'])->name('home.verification.pack.reset');
 
     // Portal Absensi Penjemputan & Keberangkatan Peserta (Khusus PJ Driver & Administrator)

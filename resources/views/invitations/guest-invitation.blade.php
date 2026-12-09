@@ -1,7 +1,12 @@
 @php
     $isPdf = $isPdf ?? false;
-    $imgSrc = function (string $relativePath) use ($isPdf): string {
+    $assetCache = $assetCache ?? [];
+    $imgSrc = function (string $relativePath) use ($isPdf, $assetCache): string {
         if ($isPdf) {
+            if (isset($assetCache[$relativePath])) {
+                return $assetCache[$relativePath];
+            }
+
             $fullPath = public_path($relativePath);
             if (file_exists($fullPath)) {
                 $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION) ?: 'png');

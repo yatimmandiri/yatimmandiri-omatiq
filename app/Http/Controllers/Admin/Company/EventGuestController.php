@@ -420,4 +420,108 @@ class EventGuestController extends Controller
 
         return view('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'));
     }
+
+    public function bulkDownloadInvitationsZip(Request $request)
+    {
+        $this->authorize('viewAny', EventGuest::class);
+
+        $request->validate([
+            'ids' => 'nullable|array|max:150',
+            'ids.*' => 'integer|distinct|exists:event_guests,id',
+            'category' => 'nullable|string|max:50',
+            'all' => 'nullable|boolean',
+        ]);
+
+        $query = EventGuest::query()->where('event_year', 2026);
+
+        if ($request->filled('category')) {
+            $category = $request->string('category')->toString();
+            if ($category === 'non_vip') {
+                $query->whereIn('category', ['non_vip', 'non-vip', 'umum']);
+            } else {
+                $query->where('category', $category);
+            }
+        }
+
+        if (! $request->boolean('all')) {
+            $ids = $request->input('ids', []);
+            if (empty($ids)) {
+                return response()->json(['message' => 'Pilih minimal satu tamu untuk mengunduh undangan ZIP.'], 422);
+            }
+            $query->whereIn('id', $ids);
+        }
+
+        $guests = $query->orderBy('code')->get();
+        if ($guests->isEmpty()) {
+            return response()->json(['message' => 'Tidak ada data tamu yang ditemukan untuk diunduh.'], 422);
+        }
+
+        if (! app()->runningUnitTests()) {
+            @set_time_limit(300);
+        }
+
+        $count = $guests->count();
+        $zipFileName = "Undangan-Tamu-OMATIQ-2026-({$count}-Tamu).zip";
+        $tempPath = storage_path('app/temp');
+        if (! is_dir($tempPath)) {
+            mkdir($tempPath, 0755, true);
+        }
+
+        $zipFullPath = $tempPath.'/'.uniqid('inv-zip-', true).'.zip';
+        $zip = new \ZipArchive;
+        if ($zip->open($zipFullPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return response()->json(['message' => 'Gagal membuat file arsip ZIP undangan.'], 500);
+        }
+
+        $assetCache = [];
+        foreach ([
+            'assets/images/bg-press-inv.png',
+            'assets/images/bg-vip-inv.png',
+            'assets/images/bg-content-inv.png',
+            'assets/images/stempel.png',
+            'assets/images/ttd.png',
+        ] as $relativePath) {
+            $fullPath = public_path($relativePath);
+            if (file_exists($fullPath)) {
+                $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION) ?: 'png');
+                $mime = $ext === 'jpg' ? 'jpeg' : $ext;
+                $assetCache[$relativePath] = 'data:image/'.$mime.';base64,'.base64_encode((string) file_get_contents($fullPath));
+            }
+        }
+
+        try {
+            foreach ($guests as $guest) {
+                $categoryLabel = match (strtolower((string) $guest->category)) {
+                    'press', 'media' => 'Press',
+                    'vip', 'vvip' => 'VIP',
+                    default => 'Undangan',
+                };
+                $safeName = Str::slug($guest->name ?: 'tamu', '-');
+                $pdfFileName = "Undangan-{$categoryLabel}-{$guest->code}-{$safeName}.pdf";
+
+                $pdf = Pdf::loadView('invitations.guest-invitation', [
+                    'guestList' => [$guest],
+                    'pageTitle' => "Undangan Resmi OMATIQ 2026 - {$guest->name}",
+                    'isPdf' => true,
+                    'pdfDownloadUrl' => null,
+                    'assetCache' => $assetCache,
+                ])
+                    ->setPaper('a4', 'portrait')
+                    ->setOption('defaultFont', 'DejaVu Sans');
+
+                $zip->addFromString($pdfFileName, $pdf->output());
+            }
+
+            $zip->close();
+        } catch (\Throwable $e) {
+            $zip->close();
+            if (file_exists($zipFullPath)) {
+                @unlink($zipFullPath);
+            }
+
+            throw $e;
+        }
+
+        return response()->download($zipFullPath, $zipFileName)->deleteFileAfterSend(true);
+    }
 }

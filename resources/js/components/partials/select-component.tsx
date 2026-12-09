@@ -60,6 +60,7 @@ export const SelectComponent = ({
 
     const listItems = useMemo(() => {
         const raw = !fetchDataUrl ? (data ?? []) : resultData;
+
         return (raw ?? []).map((item: any) => ({
             ...item,
             value: item.value !== undefined ? item.value : item.id,
@@ -75,11 +76,19 @@ export const SelectComponent = ({
 
     const toggleSelect = (value: any) => {
         if (multiple) {
+            if (value === '') {
+                handleOnChange([]);
+
+                return;
+            }
+
             const selectedArray = Array.isArray(dataSelected)
                 ? [...dataSelected]
                 : [];
 
-            const index = selectedArray.indexOf(value);
+            const index = selectedArray.findIndex(
+                (item) => String(item) === String(value),
+            );
 
             if (index >= 0) {
                 selectedArray.splice(index, 1);
@@ -168,7 +177,10 @@ export const SelectComponent = ({
                 {label && <FieldLabel htmlFor={label}>{label}</FieldLabel>}
             </div>
 
-            <Popover open={disabled ? false : open} onOpenChange={(nextOpen) => !disabled && setOpen(nextOpen)}>
+            <Popover
+                open={disabled ? false : open}
+                onOpenChange={(nextOpen) => !disabled && setOpen(nextOpen)}
+            >
                 <PopoverTrigger asChild>
                     <Button
                         variant="outline"
@@ -180,13 +192,13 @@ export const SelectComponent = ({
                         )}
                     >
                         <span
-                            className={
+                            className={`truncate text-left ${
                                 !dataSelected ||
                                 (Array.isArray(dataSelected) &&
                                     dataSelected.length === 0)
                                     ? 'text-gray-500'
                                     : ''
-                            }
+                            }`}
                         >
                             {renderPlaceholder}
                         </span>
@@ -194,7 +206,10 @@ export const SelectComponent = ({
                     </Button>
                 </PopoverTrigger>
 
-                <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0" align="start">
+                <PopoverContent
+                    className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0"
+                    align="start"
+                >
                     <Command>
                         <CommandInput
                             placeholder="Cari..."
@@ -211,11 +226,15 @@ export const SelectComponent = ({
                             )}
 
                             {!isLoading && listItems.length === 0 && (
-                                <CommandEmpty>Tidak ada data ditemukan.</CommandEmpty>
+                                <CommandEmpty>
+                                    Tidak ada data ditemukan.
+                                </CommandEmpty>
                             )}
                             <CommandGroup>
                                 <CommandItem onSelect={() => toggleSelect('')}>
-                                    <span className="text-muted-foreground italic">-- Kosongkan Pilihan --</span>
+                                    <span className="text-muted-foreground italic">
+                                        -- Kosongkan Pilihan --
+                                    </span>
                                 </CommandItem>
                                 {listItems.map((item: any, i: number) => (
                                     <CommandItem

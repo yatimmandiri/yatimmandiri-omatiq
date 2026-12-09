@@ -29,6 +29,9 @@ class RedirectIfAuthenticated
                 if ($user?->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
                     return redirect()->route('pickup.portal');
                 }
+                if ($user?->hasRole('Verifikator') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan', 'Driver'])) {
+                    return redirect()->route('home.registration.verify');
+                }
 
                 return redirect()->route('admin.dashboard');
             }

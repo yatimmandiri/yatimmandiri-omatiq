@@ -55,13 +55,18 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
+        $selectedRoles = $request->input('roles');
+        if (! is_array($selectedRoles) || empty($selectedRoles)) {
+            $selectedRoles = $request->filled('role') ? [$request->input('role')] : [];
+        }
+
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,
             'branch' => $request->branch,
             'password' => Hash::make($request->password),
-        ])->assignRole($request->role);
+        ])->assignRole($selectedRoles);
 
         if ($user) {
             $this->logSuccess('create-user', "Created User: {$user->name}", [
@@ -138,7 +143,12 @@ class UserController extends Controller
             ]);
         }
 
-        $user->syncRoles($request->role);
+        $selectedRoles = $request->input('roles');
+        if (! is_array($selectedRoles) || empty($selectedRoles)) {
+            $selectedRoles = $request->filled('role') ? [$request->input('role')] : [];
+        }
+
+        $user->syncRoles($selectedRoles);
 
         if ($user) {
             $this->logSuccess('update-user', "Update User: {$user->name}", [
