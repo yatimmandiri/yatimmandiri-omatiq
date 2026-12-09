@@ -8,6 +8,7 @@ use Database\Seeders\UserRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -501,4 +502,71 @@ test('undangan, halaman rsvp, dan email vip menampilkan urutan rundown vip terba
     expect($renderedMail)
         ->toContain('Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)')
         ->toContain('Grand Final Matematika (13.30-14.30 WIB)');
+});
+
+test('admin can bulk download individual guest invitation pdfs packed inside a zip archive', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $vip = EventGuest::create([
+        'code' => 'INV-00051',
+        'name' => 'Tamu VIP Satu',
+        'institution' => 'Yayasan Yatim Mandiri',
+        'category' => 'vip',
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $press = EventGuest::create([
+        'code' => 'INV-00052',
+        'name' => 'Jurnalis Media Dua',
+        'institution' => 'RRI Jakarta',
+        'category' => 'press',
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $response = $this->actingAs($admin)->post(route('admin.companies.guests.bulk-download-invitations'), [
+        'ids' => [$vip->id, $press->id],
+    ]);
+
+    $response->assertOk();
+    expect($response->headers->get('content-type'))->toBe('application/zip')
+        ->and($response->headers->get('content-disposition'))->toContain('Undangan-Tamu-OMATIQ-2026-(2-Tamu).zip');
+
+    $zipPath = $response->baseResponse->getFile()->getPathname();
+    $zip = new ZipArchive;
+    expect($zip->open($zipPath))->toBeTrue()
+        ->and($zip->numFiles)->toBe(2);
+
+    $entries = [
+        $zip->getNameIndex(0),
+        $zip->getNameIndex(1),
+    ];
+
+    expect($entries)->toContain('Undangan-VIP-INV-00051-tamu-vip-satu.pdf')
+        ->toContain('Undangan-Press-INV-00052-jurnalis-media-dua.pdf')
+        ->and(str_starts_with((string) $zip->getFromIndex(0), '%PDF-'))->toBeTrue()
+        ->and(str_starts_with((string) $zip->getFromIndex(1), '%PDF-'))->toBeTrue();
+
+    $zip->close();
+    @unlink($zipPath);
+});
+
+test('bulk invitation zip enforces authorization and requires ids unless all is set', function () {
+    Role::firstOrCreate(['name' => 'Cabang', 'guard_name' => 'web']);
+
+    $cabang = User::factory()->create(['email_verified_at' => now()]);
+    $cabang->assignRole('Cabang');
+
+    $this->actingAs($cabang)
+        ->post(route('admin.companies.guests.bulk-download-invitations'), ['all' => true])
+        ->assertForbidden();
+
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $this->actingAs($admin)
+        ->postJson(route('admin.companies.guests.bulk-download-invitations'), [])
+        ->assertStatus(422);
 });

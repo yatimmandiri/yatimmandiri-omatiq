@@ -36,6 +36,7 @@ import {
     QrCode,
     RotateCcw,
     Search,
+    ShieldCheck,
     UserCheck,
     X,
 } from 'lucide-react';
@@ -136,7 +137,14 @@ export default function PickupPortalPage() {
         statusOptions,
         scanResult,
     } = usePage<any>().props as {
-        auth: { user?: { id: number; name: string; email: string } | null };
+        auth: {
+            user?: {
+                id: number;
+                name: string;
+                email: string;
+                roles?: string[];
+            } | null;
+        };
         flash?: { success?: string; error?: string };
         isAdministrator: boolean;
         vehicles: VehicleSummary[];
@@ -478,6 +486,19 @@ export default function PickupPortalPage() {
                     icon={<Bus className="h-5 w-5 text-emerald-100" />}
                     adminHref="/admin/companies/pickups"
                     showAdminLink={isAdministrator}
+                    switchHref={
+                        isAdministrator ||
+                        auth.user?.roles?.includes('Verifikator')
+                            ? '/verifikasi'
+                            : undefined
+                    }
+                    switchLabel={
+                        isAdministrator ||
+                        auth.user?.roles?.includes('Verifikator')
+                            ? 'Verifikasi'
+                            : undefined
+                    }
+                    switchIcon={<ShieldCheck className="mr-1 h-3.5 w-3.5" />}
                 />
 
                 <main className="mx-auto max-w-3xl space-y-4 px-3.5 py-4 sm:px-5">

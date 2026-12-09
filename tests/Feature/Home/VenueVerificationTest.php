@@ -313,57 +313,90 @@ test('consumption quota can be redeemed up to 3 times per day and blocks 4th att
     expect(EventConsumptionLog::remainingToday('participant', $participant->id))->toBe(3);
 });
 
-test('verifikator role can access gate and redeem within cooldown, cannot bypass cooldown or reset', function () {
+test('verifikator role can access gate and redeem consumption for chaperone within cooldown, cannot bypass cooldown, reset, or redeem/handover directly on participant', function () {
     $verifikator = User::factory()->create(['email_verified_at' => now()]);
     $verifikator->assignRole('Verifikator');
 
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
+    $chaperone = NationalChaperone::create([
+        'created_by' => $admin->id,
+        'branch' => 'Surabaya',
+        'name' => 'Pendamping Terminal',
+        'nik' => '3578012345670055',
+        'gender' => 'male',
+        'phone' => '081234567055',
+        'status' => 'verified',
+    ]);
+
     $participant = Participant::factory()->create([
         'registration_number' => 'NO.OMQ-20261104-0055',
         'status' => 'verified',
     ]);
 
-    // Verifikator bisa buka terminal dan ambil porsi 1
+    // Verifikator bisa buka terminal peserta (just info + check-in) dan pendamping (ambil porsi 1)
     $this->actingAs($verifikator)
         ->get(route('home.registration.verify', ['registrationNumber' => $participant->registration_number]))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('persona', 'participant')
+            ->has('entity.consumption')
+            ->has('entity.pack_is_received')
+        );
 
+    // Verifikator tidak bisa ambil konsumsi atau serahkan pack langsung pada barcode peserta
     $this->actingAs($verifikator)
         ->post(route('home.verification.consumption.redeem'), [
             'type' => 'participant',
             'id' => $participant->id,
+        ])
+        ->assertSessionHas('error');
+
+    expect(EventConsumptionLog::remainingToday('participant', $participant->id))->toBe(3);
+
+    $this->actingAs($verifikator)
+        ->post(route('home.verification.pack.handover'), [
+            'type' => 'participant',
+            'id' => $participant->id,
+        ])
+        ->assertSessionHas('error');
+
+    // Verifikator bisa ambil porsi 1 untuk pendamping
+    $this->actingAs($verifikator)
+        ->post(route('home.verification.consumption.redeem'), [
+            'type' => 'chaperone',
+            'id' => $chaperone->id,
         ])
         ->assertSessionHas('success');
 
     // Verifikator mencoba bypass cooldown dengan force=true -> wajib ditolak cooldown
     $this->actingAs($verifikator)
         ->post(route('home.verification.consumption.redeem'), [
-            'type' => 'participant',
-            'id' => $participant->id,
+            'type' => 'chaperone',
+            'id' => $chaperone->id,
             'force' => true,
         ])
         ->assertSessionHas('error');
 
-    expect(EventConsumptionLog::remainingToday('participant', $participant->id))->toBe(2);
+    expect(EventConsumptionLog::remainingToday('chaperone', $chaperone->id))->toBe(2);
 
     // Admin dengan force=true bisa bypass cooldown
     $this->actingAs($admin)
         ->post(route('home.verification.consumption.redeem'), [
-            'type' => 'participant',
-            'id' => $participant->id,
+            'type' => 'chaperone',
+            'id' => $chaperone->id,
             'force' => true,
         ])
         ->assertSessionHas('success');
 
-    expect(EventConsumptionLog::remainingToday('participant', $participant->id))->toBe(1);
+    expect(EventConsumptionLog::remainingToday('chaperone', $chaperone->id))->toBe(1);
 
     // Verifikator dilarang reset konsumsi maupun reset check-in (403)
     $this->actingAs($verifikator)
         ->post(route('home.verification.consumption.reset'), [
-            'type' => 'participant',
-            'id' => $participant->id,
+            'type' => 'chaperone',
+            'id' => $chaperone->id,
         ])
         ->assertForbidden();
 

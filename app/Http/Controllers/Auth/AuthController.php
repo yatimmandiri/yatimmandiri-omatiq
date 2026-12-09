@@ -38,6 +38,10 @@ class AuthController extends Controller
             return redirect()->intended(route('pickup.portal', absolute: false));
         }
 
+        if ($user?->hasRole('Verifikator') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan', 'Driver'])) {
+            return redirect()->intended(route('home.registration.verify', absolute: false));
+        }
+
         return redirect()->intended(route('admin.dashboard', absolute: false));
     }
 
@@ -67,6 +71,10 @@ class AuthController extends Controller
         $user = $request->user();
         if ($user?->hasRole('Driver') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan'])) {
             return redirect()->intended(route('pickup.portal', absolute: false));
+        }
+
+        if ($user?->hasRole('Verifikator') && ! $user->hasAnyRole(['Administrators', 'Cabang', 'Keuangan', 'Driver'])) {
+            return redirect()->intended(route('home.registration.verify', absolute: false));
         }
 
         return redirect()->intended(route('admin.dashboard', absolute: false));

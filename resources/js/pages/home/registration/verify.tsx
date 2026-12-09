@@ -7,6 +7,7 @@ import {
     Award,
     BadgeCheck,
     Building2,
+    Bus,
     Calendar,
     CalendarDays,
     Camera,
@@ -1050,6 +1051,346 @@ function ChaperoneStudentsMealCard({
     );
 }
 
+function ChaperoneStudentsPackCard({
+    participants,
+    chaperonePackReceived,
+    chaperoneVerified,
+    chaperoneShirtSize,
+    isProcessing,
+    isAdministrator,
+    onHandoverBatch,
+    onResetStudentPack,
+}: {
+    participants: any[];
+    chaperonePackReceived: boolean;
+    chaperoneVerified: boolean;
+    chaperoneShirtSize?: string;
+    isProcessing: boolean;
+    isAdministrator: boolean;
+    onHandoverBatch: (selectedIds: number[], includeChaperone: boolean) => void;
+    onResetStudentPack: (participantId: number) => void;
+}) {
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [includeChaperone, setIncludeChaperone] = useState(false);
+
+    if (!participants || participants.length === 0) {
+        return null;
+    }
+
+    const eligibleParticipants = participants.filter(
+        (p) => p.is_national_verified && !p.pack_is_received,
+    );
+
+    const toggleSelect = (id: number) => {
+        setSelectedIds((prev) =>
+            prev.includes(id)
+                ? prev.filter((item) => item !== id)
+                : [...prev, id],
+        );
+    };
+
+    const toggleSelectAll = () => {
+        if (
+            selectedIds.length === eligibleParticipants.length &&
+            eligibleParticipants.length > 0
+        ) {
+            setSelectedIds([]);
+        } else {
+            setSelectedIds(eligibleParticipants.map((p) => p.id));
+        }
+    };
+
+    const canHandoverChaperoneSelf =
+        chaperoneVerified && !chaperonePackReceived;
+    const totalCount =
+        selectedIds.length +
+        (includeChaperone && canHandoverChaperoneSelf ? 1 : 0);
+
+    return (
+        <div className="mt-6 rounded-3xl border-2 border-indigo-300/70 bg-indigo-50/40 p-5 shadow-sm sm:p-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
+                        <Award className="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h4 className="text-base font-black text-slate-900 sm:text-lg">
+                            Serah Terima Event Kit &amp; Kaos Rombongan
+                        </h4>
+                        <p className="text-xs text-slate-500">
+                            Pengambilan Event Kit &amp; kaos lomba peserta
+                            nasional dialihkan melalui Pendamping.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={toggleSelectAll}
+                        disabled={eligibleParticipants.length === 0}
+                        className="rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 shadow-2xs transition hover:bg-indigo-50 disabled:opacity-50"
+                    >
+                        {selectedIds.length === eligibleParticipants.length &&
+                        eligibleParticipants.length > 0
+                            ? 'Batal Pilih Semua'
+                            : `Pilih Semua Siap (${eligibleParticipants.length})`}
+                    </button>
+                </div>
+            </div>
+
+            <div className="mt-4 divide-y divide-indigo-100 overflow-hidden rounded-2xl border border-indigo-200/80 bg-white shadow-xs">
+                {participants.map((p: any) => {
+                    const isEligible = Boolean(
+                        p.is_national_verified && !p.pack_is_received,
+                    );
+                    const isSelected = selectedIds.includes(p.id);
+
+                    return (
+                        <div
+                            key={p.id}
+                            onClick={() => isEligible && toggleSelect(p.id)}
+                            className={`flex flex-col justify-between gap-2 p-3.5 transition select-none sm:flex-row sm:items-center ${
+                                isEligible
+                                    ? 'cursor-pointer hover:bg-indigo-50/60'
+                                    : 'bg-slate-50/60 opacity-85'
+                            } ${isSelected ? 'bg-indigo-50/90 font-medium' : ''}`}
+                        >
+                            <div className="flex items-center gap-3">
+                                <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    disabled={!isEligible}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={() => toggleSelect(p.id)}
+                                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                                />
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <p className="text-xs font-bold text-slate-900 sm:text-sm">
+                                            {p.name}
+                                        </p>
+                                        <span className="font-mono text-[10px] text-slate-500">
+                                            ({p.registration_number})
+                                        </span>
+                                        <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                                            Kaos: {p.shirt_size || '-'}
+                                        </span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500">
+                                        {p.olimpiade_name} &bull;{' '}
+                                        {p.school_name}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 self-end sm:self-auto">
+                                {p.pack_is_received ? (
+                                    <>
+                                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-black text-emerald-800">
+                                            <CheckCircle2 className="size-3" />
+                                            Sudah Diterima
+                                            {p.pack_received_at
+                                                ? ` (${p.pack_received_at})`
+                                                : ''}
+                                        </span>
+                                        {isAdministrator && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onResetStudentPack(p.id);
+                                                }}
+                                                disabled={isProcessing}
+                                                className="inline-flex items-center rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200 hover:text-slate-600"
+                                                title="Reset Serah Terima Kit Peserta (Admin Saja)"
+                                            >
+                                                <RotateCcw className="size-3.5" />
+                                            </button>
+                                        )}
+                                    </>
+                                ) : p.is_national_verified ? (
+                                    <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-100 px-2.5 py-1 text-[11px] font-black text-indigo-800">
+                                        Siap Diserahkan
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                                        Belum Verifikasi Nasional
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+                {canHandoverChaperoneSelf ? (
+                    <label className="flex cursor-pointer items-center gap-2.5 text-xs font-bold text-indigo-950 select-none">
+                        <input
+                            type="checkbox"
+                            checked={includeChaperone}
+                            onChange={(e) =>
+                                setIncludeChaperone(e.target.checked)
+                            }
+                            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                        />
+                        <span>
+                            Sertakan Event Kit &amp; Kaos Pendamping sendiri
+                            (Kaos: {chaperoneShirtSize || '-'})
+                        </span>
+                    </label>
+                ) : (
+                    <span className="text-xs font-medium text-slate-500">
+                        (Event Kit Pendamping:{' '}
+                        {chaperonePackReceived
+                            ? 'Sudah diterima'
+                            : 'Menunggu verifikasi'}
+                        )
+                    </span>
+                )}
+
+                <button
+                    type="button"
+                    onClick={() =>
+                        onHandoverBatch(selectedIds, includeChaperone)
+                    }
+                    disabled={totalCount === 0 || isProcessing}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-black text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 active:scale-95 disabled:opacity-50"
+                >
+                    <Check className="size-4 stroke-[3]" />
+                    Serahkan Event Kit &amp; Kaos ({totalCount}) ➔
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function ParticipantLogisticsInfoCard({
+    isNationalQualified,
+    shirtSize,
+    packIsReceived,
+    packReceivedAt,
+    consumption,
+}: {
+    isNationalQualified: boolean;
+    shirtSize?: string;
+    packIsReceived: boolean;
+    packReceivedAt?: string | null;
+    consumption?: ConsumptionData | null;
+}) {
+    const remaining = consumption?.remaining ?? 0;
+    const max = consumption?.max ?? 3;
+    const logs = consumption?.logs ?? [];
+
+    return (
+        <div className="mt-6 rounded-3xl border border-slate-200 bg-slate-50/70 p-4 shadow-xs sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                    <Info className="size-4 text-[#17524A]" />
+                    <h4 className="text-xs font-black tracking-wider text-slate-800 uppercase sm:text-sm">
+                        Informasi Event Kit &amp; Konsumsi (Just Info)
+                    </h4>
+                </div>
+                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold text-teal-800">
+                    Pengambilan Dialihkan ke Pendamping
+                </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                            Event Kit &amp; Kaos
+                        </span>
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                            Kaos: {shirtSize || '-'}
+                        </span>
+                    </div>
+                    <div className="mt-2">
+                        {!isNationalQualified ? (
+                            <p className="text-xs font-semibold text-slate-500">
+                                Peserta penyisihan regional (tidak ada alokasi
+                                Event Kit nasional).
+                            </p>
+                        ) : packIsReceived ? (
+                            <div>
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-800">
+                                    <CheckCircle2 className="size-3.5" />
+                                    Kit Sudah Diterima
+                                </span>
+                                {packReceivedAt && (
+                                    <p className="mt-1 text-[11px] text-slate-500">
+                                        {packReceivedAt}
+                                    </p>
+                                )}
+                            </div>
+                        ) : (
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                                <Clock className="size-3.5" />
+                                Belum Diterima
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                            Konsumsi Hari Ini
+                        </span>
+                        <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700">
+                            Sisa {remaining}/{max} Porsi
+                        </span>
+                    </div>
+                    <div className="mt-2">
+                        {consumption ? (
+                            consumption.reason === 'exhausted' ? (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                                    <CheckCircle2 className="size-3.5" />
+                                    Kuota Hari Ini Lengkap (3/3)
+                                </span>
+                            ) : consumption.reason === 'cooldown' ? (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                                    <Clock className="size-3.5" />
+                                    Jeda Sesi (Tersedia{' '}
+                                    {consumption.next_available_time} WIB)
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+                                    <Utensils className="size-3.5" />
+                                    Tersedia ({remaining} porsi tersisa)
+                                </span>
+                            )
+                        ) : (
+                            <span className="text-xs text-slate-500">-</span>
+                        )}
+                    </div>
+                    {logs.length > 0 && (
+                        <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+                            {logs.map((log) => (
+                                <li key={log.id}>
+                                    <span className="font-semibold">
+                                        {log.redeemed_at} WIB
+                                    </span>
+                                    {log.notes ? ` • ${log.notes}` : ''}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </div>
+
+            <p className="mt-3 text-[11px] text-slate-500">
+                Scan barcode peserta pada terminal ini hanya untuk{' '}
+                <strong>check-in kehadiran pos</strong> &amp; informasi.
+                Pengambilan konsumsi serta Event Kit &amp; Kaos dilakukan
+                melalui scan barcode <strong>Pendamping</strong>.
+            </p>
+        </div>
+    );
+}
+
 const DEFAULT_CHECKPOINTS: Record<string, string> = {
     penginapan: '🏨 Penginapan / Asrama & Kumpul Bus',
     kunjungan_mentan: '🏛️ Kunjungan Kediaman Menteri Pertanian',
@@ -1214,6 +1555,7 @@ export default function UniversalVerifyPage({
                 id: number;
                 name: string;
                 email?: string | null;
+                roles?: string[];
             } | null;
         };
         flash?: {
@@ -1974,6 +2316,43 @@ export default function UniversalVerifyPage({
         );
     };
 
+    // Serah terima Event Kit & Kaos kolektif melalui pendamping
+    const handleHandoverChaperoneStudents = async (
+        selectedIds: number[],
+        includeChaperone: boolean,
+    ) => {
+        if (selectedIds.length === 0 && !includeChaperone) {
+            return;
+        }
+
+        const totalCount = selectedIds.length + (includeChaperone ? 1 : 0);
+        const confirmed = await confirmAction({
+            title: `Serahkan Event Kit & Kaos (${totalCount} Orang)?`,
+            text: `Event Kit & Kaos untuk ${selectedIds.length} peserta nasional terpilih${includeChaperone ? ' dan 1 pendamping' : ''} akan ditandai sudah diserahkan.`,
+            confirmButtonText: 'Ya, Serahkan Event Kit',
+            cancelButtonText: 'Batal',
+            icon: 'question',
+        });
+
+        if (!confirmed) {
+            return;
+        }
+
+        setIsProcessingAction(true);
+        router.post(
+            '/verifikasi/pack/handover-chaperone-students',
+            {
+                chaperone_id: activeEntity.id,
+                participant_ids: selectedIds,
+                include_chaperone: includeChaperone,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setIsProcessingAction(false),
+            },
+        );
+    };
+
     const isModalBusy =
         isSavingOrder || isAddingCustomPos || deletingKey !== null;
 
@@ -2313,10 +2692,21 @@ export default function UniversalVerifyPage({
                 icon={<ShieldCheck className="h-5 w-5 text-emerald-100" />}
                 adminHref="/admin/companies/national-monitoring"
                 showAdminLink={isAdministrator}
+                switchHref={
+                    isAdministrator || auth?.user?.roles?.includes('Driver')
+                        ? '/penjemputan'
+                        : undefined
+                }
+                switchLabel={
+                    isAdministrator || auth?.user?.roles?.includes('Driver')
+                        ? 'Penjemputan'
+                        : undefined
+                }
+                switchIcon={<Bus className="mr-1 h-3.5 w-3.5" />}
             />
 
             <div
-                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-3 pt-4 ${activeEntity?.consumption ? 'pb-36 sm:pb-24' : 'pb-12 sm:pb-16'} sm:px-6 sm:pt-6 lg:px-8`}
+                className={`relative min-h-screen overflow-hidden bg-gradient-to-b from-[#f0fdf4] via-[#f8fafc] to-[#ffffff] px-3 pt-4 ${resolvedPersona === 'chaperone' && activeEntity?.consumption ? 'pb-36 sm:pb-24' : 'pb-12 sm:pb-16'} sm:px-6 sm:pt-6 lg:px-8`}
             >
                 {/* Background ambient lighting */}
                 <div className="pointer-events-none absolute -top-20 left-1/2 h-[500px] w-[500px] -translate-x-1/2 rounded-full bg-[#17524A]/10 blur-3xl sm:w-[800px]" />
@@ -2890,77 +3280,26 @@ export default function UniversalVerifyPage({
                                             isProcessing={isProcessingAction}
                                         />
 
-                                        {/* Logistik Serah Terima Pack & Kaos (Khusus Finalis Nasional) */}
-                                        {activeEntity.is_national_qualified ? (
-                                            <PackHandoverCard
-                                                shirtSize={
-                                                    activeEntity.shirt_size ||
-                                                    activeEntity.national
-                                                        ?.shirt_size
-                                                }
-                                                isReceived={Boolean(
-                                                    activeEntity.pack_is_received,
-                                                )}
-                                                receivedAt={
-                                                    activeEntity.pack_received_at
-                                                }
-                                                isProcessing={
-                                                    isProcessingAction
-                                                }
-                                                isAdministrator={
-                                                    isAdministrator
-                                                }
-                                                onHandover={() =>
-                                                    handleHandoverPack(
-                                                        'participant',
-                                                        activeEntity.id,
-                                                    )
-                                                }
-                                                onReset={() =>
-                                                    handleResetPack(
-                                                        'participant',
-                                                        activeEntity.id,
-                                                    )
-                                                }
-                                            />
-                                        ) : (
-                                            <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-500">
-                                                <Info className="h-4 w-4 shrink-0 text-slate-400" />
-                                                <span>
-                                                    Peserta babak penyisihan
-                                                    regional (bukan finalis
-                                                    nasional, alokasi event kit
-                                                    tidak tersedia).
-                                                </span>
-                                            </div>
-                                        )}
-
-                                        {/* =========================================================================
-                                            CONSUMPTION TRACKING WIDGET (PARTICIPANT)
-                                           ========================================================================= */}
-                                        {activeEntity.consumption && (
-                                            <ConsumptionCard
-                                                consumption={
-                                                    activeEntity.consumption
-                                                }
-                                                entityName={
-                                                    activeEntity.student
-                                                        ?.full_name ||
-                                                    activeEntity.name
-                                                }
-                                                isAdministrator={
-                                                    isAdministrator
-                                                }
-                                                isProcessing={
-                                                    isProcessingAction
-                                                }
-                                                onRedeem={
-                                                    handleRedeemConsumption
-                                                }
-                                                onReset={handleResetConsumption}
-                                                theme="emerald"
-                                            />
-                                        )}
+                                        {/* Status Event Kit & Konsumsi (Read-Only / Just Info; Pengambilan melalui Pendamping) */}
+                                        <ParticipantLogisticsInfoCard
+                                            isNationalQualified={Boolean(
+                                                activeEntity.is_national_qualified,
+                                            )}
+                                            shirtSize={
+                                                activeEntity.shirt_size ||
+                                                activeEntity.national
+                                                    ?.shirt_size
+                                            }
+                                            packIsReceived={Boolean(
+                                                activeEntity.pack_is_received,
+                                            )}
+                                            packReceivedAt={
+                                                activeEntity.pack_received_at
+                                            }
+                                            consumption={
+                                                activeEntity.consumption
+                                            }
+                                        />
 
                                         <div className="mt-6 flex justify-center gap-3">
                                             <a
@@ -3130,6 +3469,44 @@ export default function UniversalVerifyPage({
                                                 )
                                             }
                                         />
+
+                                        {/* FITUR KOLEKTIF: Serah Terima Event Kit & Kaos Peserta Dampingan */}
+                                        {activeEntity.participants &&
+                                            activeEntity.participants.length >
+                                                0 && (
+                                                <ChaperoneStudentsPackCard
+                                                    participants={
+                                                        activeEntity.participants
+                                                    }
+                                                    chaperonePackReceived={Boolean(
+                                                        activeEntity.pack_is_received,
+                                                    )}
+                                                    chaperoneVerified={
+                                                        activeEntity.status ===
+                                                        'verified'
+                                                    }
+                                                    chaperoneShirtSize={
+                                                        activeEntity.shirt_size
+                                                    }
+                                                    isProcessing={
+                                                        isProcessingAction
+                                                    }
+                                                    isAdministrator={
+                                                        isAdministrator
+                                                    }
+                                                    onHandoverBatch={
+                                                        handleHandoverChaperoneStudents
+                                                    }
+                                                    onResetStudentPack={(
+                                                        participantId,
+                                                    ) =>
+                                                        handleResetPack(
+                                                            'participant',
+                                                            participantId,
+                                                        )
+                                                    }
+                                                />
+                                            )}
 
                                         {/* =========================================================================
                                             CONSUMPTION TRACKING WIDGET (CHAPERONE)
@@ -3684,8 +4061,8 @@ export default function UniversalVerifyPage({
                 </div>
             </div>
 
-            {/* Sticky Bottom Action Bar for Mobile & Fast Verification */}
-            {activeEntity?.consumption && (
+            {/* Sticky Bottom Action Bar (Khusus Pendamping) */}
+            {resolvedPersona === 'chaperone' && activeEntity?.consumption && (
                 <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200/90 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.15)] backdrop-blur-md sm:py-3.5">
                     <div className="mx-auto flex max-w-3xl flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-4">
                         {/* Summary Identitas & Sisa Kuota */}
@@ -3700,10 +4077,7 @@ export default function UniversalVerifyPage({
                                             activeEntity.name}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
-                                        {resolvedPersona === 'participant'
-                                            ? 'Peserta'
-                                            : 'Pendamping'}{' '}
-                                        &bull; Sisa:{' '}
+                                        Pendamping &bull; Sisa:{' '}
                                         <strong className="font-extrabold text-emerald-700">
                                             {activeEntity.consumption.remaining}
                                         </strong>{' '}
