@@ -29,6 +29,8 @@ Route::get('/olimpiade', [MainController::class, 'olimpiade'])->name('home.olimp
 Route::get('/jadwal', [MainController::class, 'schedule'])->name('home.schedule');
 Route::get('/berita', [MainController::class, 'news'])->name('home.news');
 Route::get('/kontak', [MainController::class, 'contact'])->name('home.contact');
+Route::get('/kebijakan-privasi', [MainController::class, 'privacy'])->name('home.privacy');
+Route::get('/syarat-ketentuan', [MainController::class, 'terms'])->name('home.terms');
 
 // Pendaftaran peserta umum
 Route::get('/pendaftaran', [ParticipantRegistrationController::class, 'create'])->name('home.registration.create');

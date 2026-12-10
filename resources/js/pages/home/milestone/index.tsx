@@ -6,71 +6,74 @@ import {
 import { Link } from '@inertiajs/react';
 import {
     ArrowRight,
-    BookOpenCheck,
     CalendarDays,
     Flag,
     GraduationCap,
     Route,
-    Sparkles,
     Trophy,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 
-type HistoryItem = {
-    year: string;
+type MilestonePhoto = {
+    src: string;
     label: string;
-    title: string;
-    text: string;
-    image: string;
-    icon: LucideIcon;
-    color: string;
+    /** Foto potret (rasio 3:4) supaya tidak terpotong saat memakai bingkai 4:3. */
+    portrait?: boolean;
 };
 
-const historyItems: HistoryItem[] = [
+type Milestone = {
+    period: string;
+    title: string;
+    text: string;
+    /** Foto per tahun di samping kartu. Berkasnya ada di public/assets/images/milestone/. */
+    images?: MilestonePhoto[];
+};
+
+const milestones: Milestone[] = [
     {
-        year: '2016',
-        label: 'Awal Gerakan',
-        title: 'Olimpiade Genius Nasional lahir',
-        text: 'OMATIQ pertama kali diselenggarakan dengan nama Olimpiade Genius Nasional (OGN), lahir dari komitmen Yatim Mandiri menghadirkan akses pendidikan berkualitas bagi anak yatim dan dhuafa.',
-        image: 'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=900&q=85',
-        icon: Sparkles,
-        color: '#17524A',
+        period: '2016–2017',
+        title: 'OGN menjadi embrio olimpiade pembinaan anak binaan',
+        text: 'Membangun kultur lomba dan mental juara sejak dari sanggar.',
+        images: [
+            { src: '/assets/images/milestone/omatiq-2016.jpg', label: '2016' },
+            { src: '/assets/images/milestone/omatiq-2017.jpg', label: '2017' },
+        ],
     },
     {
-        year: '2018',
-        label: 'Rebranding',
-        title: 'OGN menjadi OMATIQ',
-        text: "OGN resmi bertransformasi menjadi OMATIQ, Olimpiade Matematika dan Al-Qur'an, dengan identitas yang lebih kuat sebagai ajang prestasi, karakter, dan nilai spiritual.",
-        image: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=900&q=85',
-        icon: BookOpenCheck,
-        color: '#17524A',
+        period: '2018',
+        title: 'Rebranding menjadi OMATIQ',
+        text: "Identitas Matematika dan Al-Qur'an semakin kuat.",
+        images: [
+            { src: '/assets/images/milestone/omatiq-2018.jpg', label: '2018' },
+        ],
     },
     {
-        year: '2020',
-        label: 'Adaptasi',
-        title: 'Tetap berjalan saat pandemi',
-        text: 'OMATIQ melewati fase adaptasi virtual saat pandemi Covid-19, menjaga semangat belajar anak-anak tetap menyala meski ruang perjumpaan berubah.',
-        image: 'https://images.unsplash.com/photo-1588072432836-e10032774350?auto=format&fit=crop&w=900&q=85',
-        icon: CalendarDays,
-        color: '#5DD39E',
+        period: '2020–2021',
+        title: 'Adaptasi pandemi dan penyelenggaraan dengan keterbatasan',
+        text: 'Menjaga kontinuitas pembinaan anak di tengah ruang yang berubah.',
+        images: [
+            { src: '/assets/images/milestone/omatiq-2021.jpg', label: '2021' },
+        ],
     },
     {
-        year: '2024',
-        label: 'Pengalaman',
-        title: 'Kompetisi, edutour, dan inspirasi',
-        text: 'OMATIQ berkembang menjadi event pendidikan berbasis pengalaman yang menghadirkan kompetisi, edutour, inspirasi tokoh masyarakat, dan pembentukan mental juara.',
-        image: 'https://images.unsplash.com/photo-1523580846011-d3a5bc25702b?auto=format&fit=crop&w=900&q=85',
-        icon: GraduationCap,
-        color: '#8B5CF6',
+        period: '2022–2025',
+        title: 'Grand final, edutour, dan model cepat cermat dikembangkan',
+        text: 'Event menjadi lebih ramah anak, meriah, dan komunikatif.',
+        images: [
+            { src: '/assets/images/milestone/omatiq-2023.jpg', label: '2023' },
+            { src: '/assets/images/milestone/omatiq-2025.jpg', label: '2025' },
+        ],
     },
     {
-        year: '2026',
-        label: '1 Dekade',
-        title: 'Satu dekade menyalakan mimpi',
-        text: 'OMATIQ memasuki momentum satu dekade penyelenggaraan, perjalanan panjang melahirkan generasi Qurani, cerdas, santun, dan mandiri.',
-        image: 'https://images.unsplash.com/photo-1513258496099-48168024aec0?auto=format&fit=crop&w=900&q=85',
-        icon: Trophy,
-        color: '#E5BE1E',
+        period: '2026',
+        title: 'Future Muslim Innovator',
+        text: 'Naik kelas menjadi platform literasi AI, adab digital, dan inovasi kebaikan.',
+        images: [
+            {
+                src: '/assets/images/milestone/omatiq-2026.jpg',
+                label: '2026',
+                portrait: true,
+            },
+        ],
     },
 ];
 
@@ -89,7 +92,79 @@ const highlightItems = [
     },
 ];
 
+const TimelineCard = ({
+    item,
+    isLatest,
+}: {
+    item: Milestone;
+    isLatest: boolean;
+}) => (
+    <article className="group rounded-[28px] border-2 border-dashed border-[#17524A]/35 bg-white/70 p-6 shadow-[0_18px_40px_-32px_rgba(23,82,74,0.45)] transition duration-300 hover:-translate-y-1 hover:border-[#17524A]/70 hover:bg-white hover:shadow-[0_24px_50px_-28px_rgba(23,82,74,0.4)] sm:p-7">
+        <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#17524A]/10 px-3 py-1 text-xs font-black tracking-wide text-[#17524A]">
+                <CalendarDays className="h-3.5 w-3.5" />
+                {item.period}
+            </span>
+            {isLatest && (
+                <span className="rounded-full bg-[#E5BE1E] px-3 py-1 text-[11px] font-black tracking-wide text-[#17524A] uppercase">
+                    Terbaru
+                </span>
+            )}
+        </div>
+        <h3 className="mt-4 text-lg leading-snug font-black text-[#17524A] sm:text-xl">
+            {item.title}
+        </h3>
+        <p className="mt-2 text-sm leading-7 text-[#4A6B64]">{item.text}</p>
+    </article>
+);
+
+const TimelineMedia = ({ item }: { item: Milestone }) => {
+    const photos = item.images ?? [];
+
+    if (photos.length > 0) {
+        const isPair = photos.length > 1;
+        const isPortrait = !isPair && photos[0]?.portrait;
+
+        return (
+            <div
+                className={
+                    isPair
+                        ? 'grid w-full max-w-md grid-cols-2 gap-3'
+                        : isPortrait
+                          ? 'w-full max-w-[300px]'
+                          : 'w-full max-w-sm'
+                }
+            >
+                {photos.map((photo, index) => (
+                    <figure
+                        key={photo.src}
+                        className={`rounded-[24px] border-2 border-dashed border-[#17524A]/25 bg-white p-2 shadow-xl shadow-[#17524A]/10 transition duration-300 hover:rotate-0 ${
+                            index % 2 ? 'rotate-2' : '-rotate-2'
+                        }`}
+                    >
+                        <img
+                            src={photo.src}
+                            alt={`Momen OMATIQ ${photo.label}`}
+                            loading="lazy"
+                            className={`w-full rounded-[16px] object-cover ${
+                                photo.portrait ? 'aspect-[3/4]' : 'aspect-[4/3]'
+                            }`}
+                        />
+                        <figcaption className="px-1.5 py-1.5 text-[11px] font-black text-[#17524A]/70">
+                            Momen {photo.label}
+                        </figcaption>
+                    </figure>
+                ))}
+            </div>
+        );
+    }
+
+    return null;
+};
+
 export default function MilestonePage() {
+    const latestIndex = milestones.length - 1;
+
     return (
         <>
             <section className="relative overflow-hidden px-5 pt-28 pb-14 sm:pt-32 sm:pb-16 md:pb-24 lg:px-8">
@@ -188,72 +263,73 @@ export default function MilestonePage() {
                 </div>
             </section>
 
-            <section className="bg-white px-5 py-16 lg:px-8">
-                <div className="mx-auto max-w-7xl">
+            <section className="bg-[#F0FAF7] px-5 py-16 lg:px-8 lg:py-20">
+                <div className="mx-auto max-w-6xl">
                     <SectionHeader
                         eyebrow="Perjalanan"
-                        title="Sejarah OMATIQ dari tahun ke tahun"
-                        description="Setiap fase membawa cerita tentang akses pendidikan, adaptasi, inspirasi, dan keberanian anak yatim dan dhuafa untuk tampil di panggung nasional."
+                        title="Lima babak yang membentuk OMATIQ"
+                        description="Dari Olimpiade Genius Nasional 2016 hingga Future Muslim Innovator 2026, setiap fase tumbuh bersama anak yatim dan dhuafa di seluruh Indonesia."
                     />
-                    <div className="mt-12 space-y-6">
-                        {historyItems.map((item, index) => {
-                            const Icon = item.icon;
 
-                            return (
-                                <article
-                                    key={item.year}
-                                    className={`grid overflow-hidden rounded-[28px] bg-white shadow-sm ring-1 ring-slate-100 transition hover:-translate-y-1 hover:shadow-2xl hover:shadow-[#17524A]/10 lg:grid-cols-2 ${
-                                        index % 2
-                                            ? 'lg:[&>*:first-child]:order-2'
-                                            : ''
-                                    }`}
-                                >
-                                    <div className="relative min-h-64 overflow-hidden">
-                                        <img
-                                            src={item.image}
-                                            alt={item.title}
-                                            className="absolute inset-0 h-full w-full object-cover transition duration-700 hover:scale-105"
+                    <div className="relative mt-14">
+                        <span
+                            aria-hidden="true"
+                            className="absolute top-0 bottom-0 left-[17px] w-0 border-l-2 border-dashed border-[#17524A]/25 lg:left-1/2 lg:border-[#17524A]/20"
+                        />
+
+                        <div className="space-y-8 lg:space-y-14">
+                            {milestones.map((item, index) => {
+                                const isLeft = index % 2 === 0;
+                                const isLatest = index === latestIndex;
+
+                                return (
+                                    <div
+                                        key={item.period}
+                                        className="relative grid gap-4 pl-12 lg:grid-cols-[minmax(0,1fr)_96px_minmax(0,1fr)] lg:items-center lg:gap-0 lg:pl-0"
+                                    >
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute top-8 left-[11px] h-3.5 w-3.5 rounded-full border-2 border-[#17524A] bg-[#F0FAF7] lg:hidden"
                                         />
-                                        <div className="absolute inset-0 bg-gradient-to-t from-[#1E293B]/70 via-transparent to-transparent" />
-                                        <div className="absolute right-5 bottom-5 left-5 flex items-center justify-between text-white">
-                                            <div>
-                                                <p className="text-sm font-black text-white/70 uppercase">
-                                                    {item.label}
-                                                </p>
-                                                <p className="text-4xl font-black">
-                                                    {item.year}
-                                                </p>
-                                            </div>
+
+                                        <div
+                                            className={`order-1 ${
+                                                isLeft
+                                                    ? 'lg:col-start-1 lg:row-start-1 lg:pr-4'
+                                                    : 'lg:col-start-3 lg:row-start-1 lg:pl-4'
+                                            }`}
+                                        >
+                                            <TimelineCard
+                                                item={item}
+                                                isLatest={isLatest}
+                                            />
+                                        </div>
+
+                                        <div className="relative order-2 hidden items-center justify-center lg:col-start-2 lg:row-start-1 lg:flex">
                                             <span
-                                                className="flex h-14 w-14 items-center justify-center rounded-2xl text-white"
-                                                style={{
-                                                    backgroundColor: item.color,
-                                                }}
-                                            >
-                                                <Icon className="h-7 w-7" />
-                                            </span>
+                                                aria-hidden="true"
+                                                className={`absolute top-1/2 h-0 border-t-2 border-dashed border-[#17524A]/30 ${
+                                                    isLeft
+                                                        ? 'right-1/2 left-0'
+                                                        : 'right-0 left-1/2'
+                                                }`}
+                                            />
+                                            <span className="relative h-4 w-4 rounded-full border-2 border-[#17524A] bg-[#F0FAF7]" />
+                                        </div>
+
+                                        <div
+                                            className={`order-2 flex lg:row-start-1 ${
+                                                isLeft
+                                                    ? 'lg:col-start-3 lg:justify-start lg:pl-8'
+                                                    : 'lg:col-start-1 lg:justify-end lg:pr-8'
+                                            }`}
+                                        >
+                                            <TimelineMedia item={item} />
                                         </div>
                                     </div>
-                                    <div className="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
-                                        <span
-                                            className="inline-flex w-fit rounded-full px-4 py-2 text-sm font-black"
-                                            style={{
-                                                backgroundColor: `${item.color}18`,
-                                                color: item.color,
-                                            }}
-                                        >
-                                            {item.label}
-                                        </span>
-                                        <h3 className="mt-5 text-2xl font-black text-[#1E293B] sm:text-3xl">
-                                            {item.title}
-                                        </h3>
-                                        <p className="mt-4 text-base leading-8 text-[#64748B]">
-                                            {item.text}
-                                        </p>
-                                    </div>
-                                </article>
-                            );
-                        })}
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
             </section>

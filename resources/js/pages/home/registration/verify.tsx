@@ -9,7 +9,6 @@ import {
     Building2,
     Bus,
     Calendar,
-    CalendarDays,
     Camera,
     CameraOff,
     Check,
@@ -1532,7 +1531,6 @@ export default function UniversalVerifyPage({
     checkInMessage,
     entity,
     isAdministrator = false,
-    activeDay = 1,
     activeCheckpoint: activeCheckpointProp = 'penginapan',
     activeCheckpointLabel: activeCheckpointLabelProp = 'Penginapan / Asrama',
     checkpointOptions,
@@ -3693,128 +3691,7 @@ export default function UniversalVerifyPage({
                                             </div>
                                         </div>
 
-                                        {/* Badge Lokasi Penugasan Resmi Hari Ini */}
-                                        <div className="mt-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 text-indigo-950">
-                                            <div className="flex items-center gap-3">
-                                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-                                                    <MapPin className="size-5" />
-                                                </div>
-                                                <div>
-                                                    <span className="text-[10px] font-black tracking-wider text-indigo-700 uppercase">
-                                                        LOKASI PENUGASAN RESMI
-                                                        HARI INI (HARI{' '}
-                                                        {activeDay}):
-                                                    </span>
-                                                    <p className="text-sm font-black text-indigo-950 sm:text-base">
-                                                        {activeEntity.duty_today ||
-                                                            activeEntity.access_zone ||
-                                                            'All Access'}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Jadwal Penugasan 4 Hari Acara Panitia */}
-                                        <div className="mt-4 rounded-2xl border border-indigo-200 bg-white p-4 text-left shadow-xs">
-                                            <div className="mb-3 flex items-center justify-between">
-                                                <div className="flex items-center gap-2">
-                                                    <CalendarDays className="size-4 text-indigo-600" />
-                                                    <span className="text-xs font-bold text-slate-800">
-                                                        Jadwal Penugasan 4 Hari
-                                                        Panitia
-                                                    </span>
-                                                </div>
-                                                <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                                                    Sesi Aktif: Hari {activeDay}
-                                                </span>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                                {[
-                                                    {
-                                                        num: 1,
-                                                        title: 'Kedatangan & Penginapan',
-                                                        badgeColor:
-                                                            'bg-emerald-100 text-emerald-800 border-emerald-300',
-                                                    },
-                                                    {
-                                                        num: 2,
-                                                        title: 'Venue Perlombaan (Penyisihan)',
-                                                        badgeColor:
-                                                            'bg-blue-100 text-blue-800 border-blue-300',
-                                                    },
-                                                    {
-                                                        num: 3,
-                                                        title: 'Venue Perlombaan (Babak Final)',
-                                                        badgeColor:
-                                                            'bg-indigo-100 text-indigo-800 border-indigo-300',
-                                                    },
-                                                    {
-                                                        num: 4,
-                                                        title: 'Study Tour & Jamuan Ramah Tamah',
-                                                        badgeColor:
-                                                            'bg-amber-100 text-amber-800 border-amber-300',
-                                                    },
-                                                ].map((d) => {
-                                                    const daily =
-                                                        activeEntity.daily_duties;
-                                                    let duty = '';
-
-                                                    if (daily) {
-                                                        duty =
-                                                            daily[
-                                                                `day_${d.num}`
-                                                            ] ||
-                                                            daily[d.num] ||
-                                                            daily[
-                                                                String(d.num)
-                                                            ] ||
-                                                            '';
-                                                    }
-
-                                                    if (!duty) {
-                                                        duty =
-                                                            activeEntity.access_zone ||
-                                                            `${activeEntity.division} - ${activeEntity.position || 'Panitia Pelaksana'}`;
-                                                    }
-
-                                                    const isToday =
-                                                        d.num === activeDay;
-
-                                                    return (
-                                                        <div
-                                                            key={d.num}
-                                                            className={`rounded-xl border p-2.5 transition ${
-                                                                isToday
-                                                                    ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs ring-2 ring-indigo-300/60'
-                                                                    : 'border-slate-200 bg-slate-50/70'
-                                                            }`}
-                                                        >
-                                                            <div className="mb-1 flex items-center justify-between gap-1">
-                                                                <span
-                                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase ${d.badgeColor}`}
-                                                                >
-                                                                    HARI {d.num}
-                                                                </span>
-                                                                {isToday && (
-                                                                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-indigo-700 uppercase">
-                                                                        Hari Ini
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <p className="line-clamp-1 text-xs font-bold text-slate-800">
-                                                                {duty}
-                                                            </p>
-                                                            <p className="truncate text-[10px] text-slate-400">
-                                                                {d.title}
-                                                            </p>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-
-                                        {/* Presensi Kehadiran 4 Hari Panitia */}
+                                        {/* Riwayat Presensi Per Tanggal Panitia */}
                                         <CheckInTimelineCard
                                             timeline={
                                                 activeEntity.check_in_timeline

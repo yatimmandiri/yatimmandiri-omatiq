@@ -120,6 +120,7 @@ Breadcrumbs::for(
 foreach ([
     'periods' => ['label' => 'Periode', 'attribute' => 'name'],
     'sliders' => ['label' => 'Sliders', 'attribute' => 'title'],
+    'sponsors' => ['label' => 'Sponsor', 'attribute' => 'name'],
     'faq-companies' => ['label' => 'FAQ Company', 'attribute' => 'question'],
     'participants' => ['label' => 'Peserta', 'attribute' => 'full_name'],
     'teachers' => ['label' => 'Guru', 'attribute' => 'name'],

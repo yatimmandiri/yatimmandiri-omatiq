@@ -82,12 +82,13 @@ export default function ContactPage() {
                                     <MapPin className="h-8 w-8" />
                                 </div>
                                 <h2 className="mt-5 text-2xl font-black text-[#1E293B]">
-                                    OMATIQ Hub
+                                    Kantor OMATIQ
                                 </h2>
                                 <p className="mt-3 text-sm leading-7 text-[#64748B]">
-                                    Jakarta, Indonesia. Open for education
-                                    olimpiade, community partnerships, and
-                                    creative collaborations.
+                                    Jalan Raya Jambangan 70, Surabaya, Jawa
+                                    Timur, Indonesia. Terbuka untuk kolaborasi
+                                    olimpiade, kemitraan komunitas, dan program
+                                    pendidikan.
                                 </p>
                             </div>
                         </div>

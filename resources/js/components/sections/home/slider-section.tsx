@@ -13,12 +13,14 @@ type SliderItem = {
 };
 
 type HeroStats = {
-    participants?: number;
+    season?: number;
+    seasonParticipants?: number;
     activeOlimpiade?: number;
-    sanggars?: number;
-    schools?: number;
-    communities?: number;
-    partners?: number;
+    learningSanggars?: number;
+    binaanYears?: number;
+    binaanTotal?: number;
+    participantYears?: number;
+    participantTotal?: number;
 };
 
 const fallbackSliders: SliderItem[] = [
@@ -119,7 +121,7 @@ export const SliderSection = () => {
             onPointerUp={handlePointerUp}
             onPointerCancel={() => setTouchStartX(null)}
         >
-            <div className="relative min-h-[720px] overflow-hidden sm:min-h-180 lg:h-195">
+            <div className="relative min-h-[720px] overflow-hidden sm:min-h-190 lg:h-200">
                 {sliderItems.map((item: SliderItem, index: number) => (
                     <SliderItemSection
                         key={`${item.title}-${index}`}
@@ -205,7 +207,7 @@ const SliderItemSection = ({
             <div className="absolute top-0 -left-20 h-72 w-72 rounded-full bg-[#17524A]/25 blur-3xl" />
             <div className="absolute right-0 bottom-0 h-96 w-96 rounded-full bg-[#56CCF2]/15 blur-3xl" />
 
-            <div className="relative z-10 flex min-h-[720px] items-center sm:min-h-180 lg:h-195">
+            <div className="relative z-10 flex min-h-[720px] items-center sm:min-h-190 lg:h-200">
                 <div className="mx-auto w-full max-w-7xl px-5 pt-24 pb-8 sm:px-6 sm:pb-0 lg:px-8">
                     <div className="max-w-3xl text-white">
                         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold backdrop-blur-md sm:mb-6 sm:px-5 sm:text-sm">
@@ -239,16 +241,20 @@ const SliderItemSection = ({
                                 Video Olimpiade
                             </button>
                         </div>
-                        <div className="mt-8 grid grid-cols-2 gap-3 sm:mt-12 sm:gap-4 lg:grid-cols-4">
-                            {getHeroStats(stats).map((stat) => (
+                        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:mt-12 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5 lg:gap-2.5">
+                            {getHeroStats(stats).map((stat, index) => (
                                 <div
                                     key={stat.label}
-                                    className="rounded-2xl border border-white/10 bg-white/10 p-3 backdrop-blur-md sm:p-4"
+                                    className={`rounded-2xl border px-2.5 py-3 backdrop-blur-md transition sm:px-3 sm:py-4 ${
+                                        index === 4
+                                            ? 'col-span-2 flex items-center justify-center gap-3 border-[#E5BE1E]/30 bg-[#E5BE1E]/10 sm:col-span-1 sm:block sm:border-white/10 sm:bg-white/10'
+                                            : 'border-white/10 bg-white/10'
+                                    }`}
                                 >
-                                    <h3 className="text-2xl font-bold sm:text-3xl">
+                                    <h3 className="text-xl font-black tabular-nums sm:text-2xl lg:text-[1.7rem]">
                                         {formatStatNumber(stat.value)}
                                     </h3>
-                                    <p className="mt-1 text-xs text-gray-200 sm:text-sm">
+                                    <p className="mt-0 text-[11px] leading-snug text-gray-200 sm:mt-1 sm:text-xs lg:text-[13px]">
                                         {stat.label}
                                     </p>
                                 </div>
@@ -261,12 +267,28 @@ const SliderItemSection = ({
     );
 };
 
-const getHeroStats = (stats: HeroStats = {}) => [
-    { label: 'Peserta Pelajar', value: stats.participants ?? 0 },
-    { label: 'Cabang Olimpiade', value: stats.activeOlimpiade ?? 0 },
-    { label: 'Sanggar Binaan', value: stats.sanggars ?? stats.communities ?? 0 },
-    { label: 'Sekolah Mitra', value: stats.schools ?? stats.partners ?? 0 },
-];
+const getHeroStats = (stats: HeroStats = {}) => {
+    const season = stats.season ?? new Date().getFullYear();
+    const binaanYears = stats.binaanYears ?? 10;
+    const participantYears = stats.participantYears ?? 11;
+
+    return [
+        {
+            label: `Peserta OMATIQ ${season}`,
+            value: stats.seasonParticipants ?? 0,
+        },
+        { label: 'Cabang Olimpiade', value: stats.activeOlimpiade ?? 0 },
+        { label: 'Sanggar Belajar', value: stats.learningSanggars ?? 0 },
+        {
+            label: `Binaan ${binaanYears} Tahun`,
+            value: stats.binaanTotal ?? 50000,
+        },
+        {
+            label: `Peserta ${participantYears} Tahun`,
+            value: stats.participantTotal ?? 35000,
+        },
+    ];
+};
 
 const formatStatNumber = (value: number) => {
     if (value >= 1000) {

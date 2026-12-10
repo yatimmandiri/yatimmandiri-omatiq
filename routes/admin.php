@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\Company\PickupController;
 use App\Http\Controllers\Admin\Company\ReviewController;
 use App\Http\Controllers\Admin\Company\SanggarController;
 use App\Http\Controllers\Admin\Company\SliderController;
+use App\Http\Controllers\Admin\Company\SponsorController;
 use App\Http\Controllers\Admin\Company\StudentController;
 use App\Http\Controllers\Admin\Company\TeacherController;
 use App\Http\Controllers\Admin\Company\TestimonialController;
@@ -181,6 +182,10 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::put('sliders/{slider}/status', [SliderController::class, 'status'])->name('sliders.status');
         Route::get('sliders/data', [SliderController::class, 'getData'])->name('sliders.data');
         Route::resource('sliders', SliderController::class);
+
+        Route::put('sponsors/{sponsor}/status', [SponsorController::class, 'status'])->name('sponsors.status');
+        Route::get('sponsors/data', [SponsorController::class, 'getData'])->name('sponsors.data');
+        Route::resource('sponsors', SponsorController::class);
 
         Route::put('faq-companies/{faqCompany}/status', [FaqCompanyController::class, 'status'])->name('faq-companies.status');
         Route::get('faq-companies/data', [FaqCompanyController::class, 'getData'])->name('faq-companies.data');

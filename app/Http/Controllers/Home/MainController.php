@@ -9,10 +9,11 @@ use App\Models\Company\OlimpiadeSchedule;
 use App\Models\Company\Participant;
 use App\Models\Company\Review;
 use App\Models\Company\Slider;
-use App\Models\Company\Student;
+use App\Models\Company\Sponsor;
 use App\Models\Company\Testimonial;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class MainController extends Controller
@@ -33,12 +34,40 @@ class MainController extends Controller
             'testimonials' => Testimonial::get(),
             'reviews' => Review::get(),
             'sliders' => Slider::query()->active()->ordered()->get(),
-            'heroStats' => Cache::remember('home:hero_stats', 300, fn () => [
-                'participants' => Participant::count(),
-                'activeOlimpiade' => Olimpiade::active()->count(),
-                'sanggars' => Participant::whereNotNull('penyaluran_sanggar_name')->where('penyaluran_sanggar_name', '!=', '')->distinct('penyaluran_sanggar_name')->count('penyaluran_sanggar_name'),
-                'schools' => Student::whereNotNull('school_name')->where('school_name', '!=', '')->distinct('school_name')->count('school_name'),
-            ]),
+            'sponsors' => Schema::hasTable('sponsors')
+                ? Sponsor::query()
+                    ->active()
+                    ->ordered()
+                    ->get(['id', 'name', 'logo', 'website_url', 'sort_order'])
+                    ->map(fn (Sponsor $sponsor) => [
+                        'id' => $sponsor->id,
+                        'name' => $sponsor->name,
+                        'src' => $sponsor->logo_url,
+                        'logo_url' => $sponsor->logo_url,
+                        'website_url' => $sponsor->website_url,
+                    ])
+                    ->filter(fn (array $item) => ! empty($item['src']))
+                    ->values()
+                : [],
+            'heroStats' => Cache::remember('home:hero_stats:v2', 300, function () {
+                $season = (int) (Olimpiade::query()->max('event_year') ?: date('Y'));
+                $milestones = config('omatiq.milestones', []);
+
+                return [
+                    'season' => $season,
+                    'seasonParticipants' => Participant::query()->where('event_year', $season)->count(),
+                    'activeOlimpiade' => Olimpiade::query()->active()->count(),
+                    'learningSanggars' => Participant::query()
+                        ->whereNotNull('penyaluran_sanggar_name')
+                        ->where('penyaluran_sanggar_name', '!=', '')
+                        ->distinct('penyaluran_sanggar_name')
+                        ->count('penyaluran_sanggar_name'),
+                    'binaanYears' => (int) ($milestones['binaan_years'] ?? 10),
+                    'binaanTotal' => (int) ($milestones['binaan_total'] ?? 50000),
+                    'participantYears' => (int) ($milestones['participant_years'] ?? 11),
+                    'participantTotal' => (int) ($milestones['participant_total'] ?? 35000),
+                ];
+            }),
             'aboutStats' => Cache::remember('home:about_stats', 300, fn () => [
                 'provinces' => DB::table('students')
                     ->join('regencies', 'students.regency_id', '=', 'regencies.id')
@@ -224,6 +253,34 @@ class MainController extends Controller
         ];
 
         return Inertia::render('home/contact', $data);
+    }
+
+    public function privacy()
+    {
+        $data = [
+            'pageTitle' => 'Kebijakan Privasi',
+            'meta' => [
+                'title' => 'Kebijakan Privasi',
+                'description' => 'Kebijakan privasi OMATIQ: data yang dikumpulkan, tujuan pemrosesan, dan hak peserta serta orang tua/wali.',
+                'keywords' => 'kebijakan privasi OMATIQ, perlindungan data, UU PDP, olimpiade nasional',
+            ],
+        ];
+
+        return Inertia::render('home/legal/privacy', $data);
+    }
+
+    public function terms()
+    {
+        $data = [
+            'pageTitle' => 'Syarat & Ketentuan',
+            'meta' => [
+                'title' => 'Syarat & Ketentuan',
+                'description' => 'Syarat dan ketentuan OMATIQ: pendaftaran peserta, pembayaran, ketentuan lomba, kualifikasi nasional, dan hadiah.',
+                'keywords' => 'syarat dan ketentuan OMATIQ, aturan olimpiade, pendaftaran peserta',
+            ],
+        ];
+
+        return Inertia::render('home/legal/terms', $data);
     }
 
     private function toFrontendOlimpiade(Olimpiade $olimpiade): array

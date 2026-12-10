@@ -4,13 +4,11 @@ import {
 } from '@/components/marketing/marketing-components';
 import { SliderSection } from '@/components/sections/home/slider-section';
 import type { NewsItem } from '@/components/marketing/site-data';
-import { partners } from '@/components/marketing/site-data';
 import { Link, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { ReviewSection } from '@/components/sections/home/review-section';
-import { TestimonialSection } from '@/components/sections/home/testimonial-section';
 import { PartnerSection } from '@/components/sections/home/partner-section';
 import { NewsSection } from '@/components/sections/home/news-section';
 import { AboutSection } from '@/components/sections/home/about-section';
@@ -34,7 +32,7 @@ type ExternalNewsPost = {
 };
 
 export default function HomePage() {
-    const { reviews, testimonials, olimpiade } = usePage<any>().props;
+    const { reviews, olimpiade, sponsors } = usePage<any>().props;
 
     const [latestNews, setLatestNews] = useState<NewsItem[]>([]);
     const [newsLoading, setNewsLoading] = useState(true);
@@ -125,11 +123,7 @@ export default function HomePage() {
 
             {reviews.length > 0 && <ReviewSection data={reviews} />}
 
-            {testimonials.length > 0 && (
-                <TestimonialSection data={testimonials} />
-            )}
-
-            <PartnerSection data={partners} />
+            <PartnerSection data={sponsors} />
         </>
     );
 }

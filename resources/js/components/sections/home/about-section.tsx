@@ -6,12 +6,15 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
     BookOpenCheck,
-    Brain,
     Calculator,
+    Crown,
+    GraduationCap,
+    HandHeart,
+    Lightbulb,
     Medal,
+    PartyPopper,
     Sparkles,
     Trophy,
-    UsersRound,
 } from 'lucide-react';
 
 type AboutStats = {
@@ -21,12 +24,49 @@ type AboutStats = {
     season?: string;
 };
 
+const mottos = [
+    {
+        icon: HandHeart,
+        color: 'orange' as const,
+        title: 'Melayani',
+        text: 'Pelayanan terbaik untuk adik-adik yatim & dhuafa: makanan bergizi, kamar nyaman, dan kendaraan yang aman.',
+    },
+    {
+        icon: PartyPopper,
+        color: 'mint' as const,
+        title: 'Membahagiakan',
+        text: 'Hiburan terbaik yang tetap edukatif, agar mereka pulang membawa memori indah dari panggung nasional.',
+    },
+    {
+        icon: Crown,
+        color: 'blue' as const,
+        title: 'Memuliakan',
+        text: 'Mereka datang dari penjuru negeri membawa nama keluarga dan daerah. Kami menjamu dengan penuh hormat.',
+    },
+    {
+        icon: GraduationCap,
+        color: 'purple' as const,
+        title: 'Mengedukasi',
+        text: 'Edutour dan kegiatan bernilai edukasi tinggi, supaya wawasan baru ikut pulang bersama mereka.',
+    },
+    {
+        icon: Lightbulb,
+        color: 'orange' as const,
+        title: 'Menginspirasi',
+        text: 'Kisah tokoh, seniman, dan sahabat inspiratif untuk memicu semangat belajar yang lebih besar.',
+    },
+];
+
 export const AboutSection = ({ stats }: { stats?: AboutStats }) => {
     const pageProps = usePage<any>().props;
     const resolvedStats: AboutStats = stats ?? pageProps.aboutStats ?? {};
 
-    const provinceValue = resolvedStats.provinces ? `${resolvedStats.provinces}` : '13';
-    const olimpiadeValue = resolvedStats.activeOlimpiade ? `${resolvedStats.activeOlimpiade}` : '2';
+    const provinceValue = resolvedStats.provinces
+        ? `${resolvedStats.provinces}`
+        : '13';
+    const olimpiadeValue = resolvedStats.activeOlimpiade
+        ? `${resolvedStats.activeOlimpiade}`
+        : '2';
     const scaleValue = resolvedStats.scale || 'Nasional';
     const seasonValue = resolvedStats.season || '2026';
 
@@ -177,51 +217,30 @@ export const AboutSection = ({ stats }: { stats?: AboutStats }) => {
                 <div className="mx-auto max-w-7xl">
                     <SectionHeader
                         eyebrow="Why OMATIQ"
-                        title="Olimpiade yang serius, hangat, dan mudah diikuti"
-                        description="OMATIQ dirancang agar anak-anak merasa tertantang sekaligus didukung oleh sistem lomba yang jelas dan menyenangkan."
+                        title="Lima nilai yang kami usung untuk adik-adik"
+                        description="Melayani, membahagiakan, memuliakan, mengedukasi, dan menginspirasi — komitmen yang menjiwai setiap rangkaian OMATIQ."
                     />
-                    <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-                        {[
-                            {
-                                icon: Trophy,
-                                color: 'orange' as const,
-                                title: 'Ajang Prestasi',
-                                text: 'Memberi ruang bagi anak untuk mengukur kemampuan dan merayakan proses belajar.',
-                            },
-                            {
-                                icon: BookOpenCheck,
-                                color: 'mint' as const,
-                                title: "Al-Qur'an",
-                                text: 'Menguatkan pemahaman tajwid dan cara baca dengan pendekatan yang terarah.',
-                            },
-                            {
-                                icon: Brain,
-                                color: 'blue' as const,
-                                title: 'Matematika',
-                                text: 'Melatih logika, ketelitian, dan strategi menyelesaikan soal secara percaya diri.',
-                            },
-                            {
-                                icon: UsersRound,
-                                color: 'purple' as const,
-                                title: 'Skala Nasional',
-                                text: 'Menghubungkan peserta dari berbagai daerah dalam satu pengalaman lomba.',
-                            },
-                        ].map((item) => (
-                            <div
+                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                        {mottos.map((item, index) => (
+                            <article
                                 key={item.title}
-                                className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-100 transition hover:-translate-y-1 hover:shadow-xl"
+                                className="group relative overflow-hidden rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 transition duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-[#17524A]/10"
                             >
+                                <span className="absolute top-4 right-5 text-xs font-black tracking-[0.2em] text-[#17524A]/25 transition group-hover:text-[#17524A]/45">
+                                    {String(index + 1).padStart(2, '0')}
+                                </span>
                                 <FeatureIcon
                                     icon={item.icon}
                                     color={item.color}
                                 />
-                                <h3 className="mt-5 text-xl font-black text-[#1E293B]">
+                                <h3 className="mt-5 text-lg font-black text-[#1E293B]">
                                     {item.title}
                                 </h3>
-                                <p className="mt-3 text-sm leading-7 text-[#64748B]">
+                                <p className="mt-2 text-sm leading-7 text-[#64748B]">
                                     {item.text}
                                 </p>
-                            </div>
+                                <span className="absolute inset-x-0 bottom-0 h-1 origin-left scale-x-0 bg-[#E5BE1E] transition duration-300 group-hover:scale-x-100" />
+                            </article>
                         ))}
                     </div>
                 </div>

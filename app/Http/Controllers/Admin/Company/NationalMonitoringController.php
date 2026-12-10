@@ -72,25 +72,31 @@ class NationalMonitoringController extends Controller
             });
         }
 
-        $applyLogFilter = function (Builder $q, bool $shouldExist, ?string $checkpoint) use ($persona, $targetColumn, $today) {
-            $sub = function ($inner) use ($persona, $targetColumn, $today, $checkpoint) {
+        $applyLogFilter = function (Builder $q, bool $shouldExist, ?string $checkpoint, bool $todayOnly = false) use ($persona, $targetColumn, $today) {
+            $sub = function ($inner) use ($persona, $targetColumn, $today, $checkpoint, $todayOnly) {
                 $inner->selectRaw('1')
                     ->from('event_check_in_logs as l')
                     ->whereColumn('l.target_id', $targetColumn)
                     ->where('l.target_type', $persona)
-                    ->whereDate('l.event_date', $today)
+                    ->when($todayOnly, fn ($d) => $d->whereDate('l.event_date', $today))
                     ->when($checkpoint, fn ($c) => $c->where('l.checkpoint', $checkpoint));
             };
 
             $shouldExist ? $q->whereExists($sub) : $q->whereNotExists($sub);
         };
 
+        $checkpointArg = $checkpointFilter !== '' ? $checkpointFilter : null;
+
         if ($statusFilter === 'checked_in') {
-            $applyLogFilter($query, true, $checkpointFilter !== '' ? $checkpointFilter : null);
+            $applyLogFilter($query, true, $checkpointArg, false);
         } elseif ($statusFilter === 'not_checked_in') {
-            $applyLogFilter($query, false, $checkpointFilter !== '' ? $checkpointFilter : null);
-        } elseif ($checkpointFilter !== '') {
-            $applyLogFilter($query, true, $checkpointFilter);
+            $applyLogFilter($query, false, $checkpointArg, false);
+        } elseif ($statusFilter === 'checked_in_today') {
+            $applyLogFilter($query, true, $checkpointArg, true);
+        } elseif ($statusFilter === 'not_checked_in_today') {
+            $applyLogFilter($query, false, $checkpointArg, true);
+        } elseif ($checkpointArg !== null) {
+            $applyLogFilter($query, true, $checkpointArg, false);
         }
 
         $sortMap = $this->sortColumns($persona);
@@ -102,8 +108,8 @@ class NationalMonitoringController extends Controller
                 ->select('checked_in_at')
                 ->whereColumn('target_id', $targetColumn)
                 ->where('target_type', $persona)
-                ->whereDate('event_date', $today)
                 ->orderByDesc('checked_in_at')
+                ->orderByDesc('id')
                 ->limit(1);
 
             $query->orderBy($latestLog, $orderDirection);
@@ -127,16 +133,37 @@ class NationalMonitoringController extends Controller
         $logsByTarget = EventCheckInLog::query()
             ->where('target_type', $persona)
             ->whereIn('target_id', $targetIds)
-            ->whereDate('event_date', $today)
+            ->orderBy('event_date')
             ->orderBy('checked_in_at')
             ->orderBy('id')
             ->get()
             ->groupBy('target_id');
 
-        $rows = collect($paginator->items())->map(function ($row) use ($logsByTarget, $persona) {
+        $rows = collect($paginator->items())->map(function ($row) use ($logsByTarget, $persona, $today) {
             $targetId = (int) $row->target_id;
             $logs = $logsByTarget->get($targetId, collect());
+            $todayLogs = $logs->filter(fn (EventCheckInLog $log) => $log->event_date?->toDateString() === $today)->values();
             $latestLog = $logs->last();
+            $latestCheckedIn = $latestLog?->checked_in_at?->timezone('Asia/Jakarta');
+            $latestEventDate = ($latestLog?->event_date ?? $latestCheckedIn)?->locale('id')->translatedFormat('d M Y');
+
+            $mapLog = function (EventCheckInLog $log) use ($today) {
+                $eventDate = $log->event_date?->toDateString()
+                    ?? $log->checked_in_at?->timezone('Asia/Jakarta')->toDateString();
+                $dateLabel = ($log->event_date ?? $log->checked_in_at?->timezone('Asia/Jakarta'))
+                    ?->locale('id')
+                    ->translatedFormat('d M Y');
+
+                return [
+                    'id' => $log->id,
+                    'event_date' => $eventDate,
+                    'date_label' => $dateLabel,
+                    'is_today' => $eventDate === $today,
+                    'checkpoint' => $log->checkpoint,
+                    'checkpoint_label' => $log->checkpoint_label,
+                    'time' => $log->checked_in_at?->timezone('Asia/Jakarta')->format('H:i'),
+                ];
+            };
 
             return [
                 'id' => (int) $row->id,
@@ -148,16 +175,15 @@ class NationalMonitoringController extends Controller
                 'subtitle' => $row->subtitle ?? null,
                 'pack_received' => $row->pack_received_at !== null,
                 'pack_received_at' => $row->pack_received_at?->timezone('Asia/Jakarta')->format('d M Y H:i'),
-                'has_checked_in_today' => $logs->isNotEmpty(),
+                'has_checked_in_today' => $todayLogs->isNotEmpty(),
+                'has_check_in_history' => $logs->isNotEmpty(),
                 'latest_checkpoint' => $latestLog?->checkpoint,
                 'latest_checkpoint_label' => $latestLog?->checkpoint_label,
-                'latest_checked_in_at' => $latestLog?->checked_in_at?->timezone('Asia/Jakarta')->format('H:i'),
-                'today_logs' => $logs->map(fn (EventCheckInLog $log) => [
-                    'id' => $log->id,
-                    'checkpoint' => $log->checkpoint,
-                    'checkpoint_label' => $log->checkpoint_label,
-                    'time' => $log->checked_in_at?->timezone('Asia/Jakarta')->format('H:i'),
-                ])->values(),
+                'latest_checked_in_at' => $latestCheckedIn?->format('H:i'),
+                'latest_checked_in_date' => $latestEventDate,
+                'latest_checked_in_is_today' => $latestLog?->event_date?->toDateString() === $today,
+                'today_logs' => $todayLogs->map($mapLog)->values(),
+                'history_logs' => $logs->map($mapLog)->values(),
             ];
         });
 
@@ -205,22 +231,32 @@ class NationalMonitoringController extends Controller
     {
         $validated = $request->validate([
             'log_id' => ['nullable', 'integer'],
+            'scope' => ['nullable', 'in:today,all'],
             'event_date' => ['prohibited'],
             'day_number' => ['prohibited'],
         ]);
 
+        $logId = isset($validated['log_id']) ? (int) $validated['log_id'] : null;
+        $resetAll = $logId === null && (($validated['scope'] ?? 'today') === 'all');
+
         $deleted = EventCheckInLog::resetCheckIn(
             $targetType,
             $targetId,
-            isset($validated['log_id']) ? (int) $validated['log_id'] : null
+            $logId,
+            null,
+            $resetAll
         );
 
         if ($deleted === 0) {
             return back()->with('info', 'Tidak ada log kehadiran yang cocok untuk di-reset.');
         }
 
-        return back()->with('success', isset($validated['log_id'])
-            ? 'Log kehadiran pada pos tersebut berhasil di-reset.'
+        if ($logId !== null) {
+            return back()->with('success', 'Log kehadiran pada pos tersebut berhasil di-reset.');
+        }
+
+        return back()->with('success', $resetAll
+            ? 'Seluruh riwayat log kehadiran berhasil di-reset.'
             : 'Log kehadiran hari ini berhasil di-reset.');
     }
 
@@ -365,11 +401,14 @@ class NationalMonitoringController extends Controller
             $base = NationalChaperone::query()->where('status', 'verified');
             $total = (clone $base)->count();
             $checkedIn = $this->countCheckedIn(self::PERSONA_CHAPERONE, $today, (clone $base)->select('id'));
+            $checkedInTotal = $this->countCheckedInAll(self::PERSONA_CHAPERONE, (clone $base)->select('id'));
 
             return [
                 'total' => $total,
                 'checked_in_today' => $checkedIn,
                 'not_checked_in_today' => max(0, $total - $checkedIn),
+                'checked_in_total' => $checkedInTotal,
+                'not_checked_in_total' => max(0, $total - $checkedInTotal),
                 'pack_received' => (clone $base)->whereNotNull('pack_received_at')->count(),
                 'supports_pack' => true,
             ];
@@ -379,11 +418,14 @@ class NationalMonitoringController extends Controller
             $base = EventCommittee::query()->where('status', 'active');
             $total = (clone $base)->count();
             $checkedIn = $this->countCheckedIn(self::PERSONA_COMMITTEE, $today, (clone $base)->select('id'));
+            $checkedInTotal = $this->countCheckedInAll(self::PERSONA_COMMITTEE, (clone $base)->select('id'));
 
             return [
                 'total' => $total,
                 'checked_in_today' => $checkedIn,
                 'not_checked_in_today' => max(0, $total - $checkedIn),
+                'checked_in_total' => $checkedInTotal,
+                'not_checked_in_total' => max(0, $total - $checkedInTotal),
                 'pack_received' => null,
                 'supports_pack' => false,
             ];
@@ -396,11 +438,17 @@ class NationalMonitoringController extends Controller
             $today,
             (clone $base)->select('np.participant_id')
         );
+        $checkedInTotal = $this->countCheckedInAll(
+            self::PERSONA_PARTICIPANT,
+            (clone $base)->select('np.participant_id')
+        );
 
         return [
             'total' => $total,
             'checked_in_today' => $checkedIn,
             'not_checked_in_today' => max(0, $total - $checkedIn),
+            'checked_in_total' => $checkedInTotal,
+            'not_checked_in_total' => max(0, $total - $checkedInTotal),
             'pack_received' => (clone $base)->whereNotNull('np.pack_received_at')->count(),
             'supports_pack' => true,
         ];
@@ -411,6 +459,15 @@ class NationalMonitoringController extends Controller
         return EventCheckInLog::query()
             ->where('target_type', $targetType)
             ->whereDate('event_date', $today)
+            ->whereIn('target_id', $targetIds)
+            ->distinct()
+            ->count('target_id');
+    }
+
+    private function countCheckedInAll(string $targetType, Builder $targetIds): int
+    {
+        return EventCheckInLog::query()
+            ->where('target_type', $targetType)
             ->whereIn('target_id', $targetIds)
             ->distinct()
             ->count('target_id');

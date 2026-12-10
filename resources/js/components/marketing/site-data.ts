@@ -209,13 +209,33 @@ export const testimonials: TestimonialItem[] = [
     },
 ];
 
-export const partners = [
-    'Sekolah Mitra',
-    'TPQ Mitra',
-    'Komunitas Guru',
-    'Orang Tua',
-    'Mentor Daerah',
-    'Final Nasional',
+export type PartnerLogo = {
+    id?: number;
+    name: string;
+    src: string;
+    logo_url?: string | null;
+    website_url?: string | null;
+};
+
+export const partnerLogos: PartnerLogo[] = [
+    {
+        name: 'Bankaltimtara',
+        src: '/assets/images/sponsor/bankaltimtara.png',
+    },
+    { name: 'Bank bjb', src: '/assets/images/sponsor/bankbjb.png' },
+    { name: 'Chickin', src: '/assets/images/sponsor/chickin.png' },
+    {
+        name: 'LinkAja Syariah',
+        src: '/assets/images/sponsor/linkaja-syariah.png',
+    },
+    { name: 'LinkAja', src: '/assets/images/sponsor/linkaja.png' },
+    {
+        name: 'Nurul Hidayah',
+        src: '/assets/images/sponsor/nurulhidayah.png',
+    },
+    { name: 'Telkom', src: '/assets/images/sponsor/telkom.png' },
+    { name: 'Telkomsel', src: '/assets/images/sponsor/telkomsel.png' },
+    { name: 'YBM PLN', src: '/assets/images/sponsor/ybmpln.png' },
 ];
 
 export const categories = [

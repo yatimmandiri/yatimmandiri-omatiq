@@ -1,80 +1,124 @@
 import { SectionHeader } from '@/components/marketing/marketing-components';
-import { Building2, Handshake } from 'lucide-react';
+import type { PartnerLogo } from '@/components/marketing/site-data';
+import { partnerLogos } from '@/components/marketing/site-data';
 import { Autoplay } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
 
-export const PartnerSection = ({ data }: { data: any }) => {
+export const PartnerSection = ({ data }: { data?: PartnerLogo[] }) => {
+    const activeLogos =
+        data?.filter((item) => Boolean(item.src || item.logo_url)) ?? [];
+    const baseLogos = activeLogos.length > 0 ? activeLogos : partnerLogos;
+    const marqueeLogos = ensureMarqueeDensity(baseLogos);
+
     return (
         <section className="px-5 py-16 lg:px-8">
-            <div className="mx-auto max-w-7xl overflow-hidden rounded-[32px] bg-white p-6 shadow-sm ring-1 ring-slate-100 md:p-8">
+            <div className="mx-auto max-w-7xl">
                 <SectionHeader
                     eyebrow="Mitra & Kerjasama"
-                    title="Bergerak bersama ekosistem pendidikan"
-                    description="OMATIQ terbuka untuk kolaborasi dengan sekolah, TPQ, komunitas guru, orang tua, mentor daerah, dan mitra nasional."
+                    title="Didukung mitra dan sponsor terbaik"
+                    description="Kolaborasi bersama sekolah, TPQ, komunitas guru, dan mitra nasional agar OMATIQ menjangkau lebih banyak anak yatim dan dhuafa di seluruh Indonesia."
                 />
-                <PartnerSlider items={data} />
+                <div className="relative mt-10 overflow-hidden rounded-[32px] bg-white p-4 shadow-sm ring-1 ring-slate-100 sm:p-6">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-white to-transparent sm:w-16" />
+                    <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-white to-transparent sm:w-16" />
+
+                    <div className="space-y-3">
+                        {[0, 1, 2].map((rowIndex) => (
+                            <LogoRow
+                                key={rowIndex}
+                                logos={rotateLogos(marqueeLogos, rowIndex * 3)}
+                                reverse={rowIndex % 2 === 1}
+                            />
+                        ))}
+                    </div>
+                </div>
             </div>
         </section>
     );
 };
 
-const PartnerSlider = ({ items }: { items: string[] }) => {
-    return (
-        <Swiper
-            modules={[Autoplay]}
-            spaceBetween={16}
-            speed={700}
-            grabCursor
-            watchOverflow
-            rewind={items.length > 1}
-            autoplay={{
-                delay: 3600,
-                disableOnInteraction: false,
-                pauseOnMouseEnter: true,
-            }}
-            breakpoints={{
-                0: { slidesPerView: 1 },
-                640: { slidesPerView: 2 },
-                1024: { slidesPerView: 4 },
-            }}
-            className="mt-10"
-        >
-            {items.map((partner, index) => (
-                <SwiperSlide
-                    key={`${partner}-${index}`}
-                    className="h-auto py-2"
-                >
-                    <div className="group relative h-full min-h-44 overflow-hidden rounded-3xl border border-slate-100 bg-[#F8FAFC] p-5 shadow-sm transition-all duration-500 ease-out hover:-translate-y-1 hover:bg-white hover:shadow-xl hover:shadow-[#17524A]/10">
-                        <div className="absolute -top-6 -right-6 h-24 w-24 rounded-full bg-[#17524A]/10 transition duration-500 group-hover:scale-125" />
-                        <div className="absolute -bottom-8 left-6 h-24 w-24 rounded-full bg-[#56CCF2]/15 transition duration-500 group-hover:scale-125" />
-                        <div className="relative flex h-full flex-col justify-between">
-                            <div className="flex items-start justify-between gap-4">
-                                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#17524A] shadow-sm ring-1 ring-slate-100 transition duration-500 group-hover:scale-110 group-hover:rotate-3 group-hover:bg-[#17524A] group-hover:text-white">
-                                    {index % 2 === 0 ? (
-                                        <Building2 className="h-7 w-7" />
-                                    ) : (
-                                        <Handshake className="h-7 w-7" />
-                                    )}
-                                </div>
-                                <span className="rounded-full bg-white px-3 py-1 text-xs font-black tracking-wide text-[#17524A] uppercase shadow-sm">
-                                    Partner
-                                </span>
-                            </div>
-                            <div className="relative mt-8">
-                                <h3 className="text-xl font-black text-[#1E293B]">
-                                    {partner}
-                                </h3>
-                                <p className="mt-2 text-sm leading-7 text-[#64748B]">
-                                    Kolaborasi untuk memperluas akses,
-                                    pendampingan, dan pengalaman olimpiade anak
-                                    Indonesia.
-                                </p>
-                            </div>
+const LogoRow = ({
+    logos,
+    reverse,
+}: {
+    logos: PartnerLogo[];
+    reverse: boolean;
+}) => (
+    <Swiper
+        modules={[Autoplay]}
+        loop
+        watchOverflow
+        allowTouchMove={false}
+        speed={7000}
+        slidesPerView={2}
+        spaceBetween={12}
+        autoplay={{
+            delay: 0,
+            disableOnInteraction: false,
+            pauseOnMouseEnter: false,
+            reverseDirection: reverse,
+        }}
+        breakpoints={{
+            640: { slidesPerView: 3, spaceBetween: 12 },
+            1024: { slidesPerView: 4, spaceBetween: 16 },
+        }}
+        className="py-1"
+    >
+        {logos.map((logo, index) => {
+            const imageSrc = logo.src || logo.logo_url || '';
+            const safeWebsiteUrl = isHttpUrl(logo.website_url)
+                ? logo.website_url
+                : null;
+            const cardContent = (
+                <img
+                    src={imageSrc}
+                    alt={`Logo ${logo.name}`}
+                    title={logo.name}
+                    loading="lazy"
+                    className="max-h-12 w-auto max-w-full object-contain transition duration-300 group-hover:scale-105"
+                />
+            );
+
+            return (
+                <SwiperSlide key={`${logo.id ?? logo.name}-${index}`}>
+                    {safeWebsiteUrl ? (
+                        <a
+                            href={safeWebsiteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={logo.name}
+                            className="group flex h-24 items-center justify-center rounded-2xl border border-slate-100 bg-white px-4 transition duration-300 hover:border-[#17524A]/20 hover:shadow-md hover:shadow-[#17524A]/10"
+                        >
+                            {cardContent}
+                        </a>
+                    ) : (
+                        <div className="group flex h-24 items-center justify-center rounded-2xl border border-slate-100 bg-white px-4 transition duration-300 hover:border-[#17524A]/20 hover:shadow-md hover:shadow-[#17524A]/10">
+                            {cardContent}
                         </div>
-                    </div>
+                    )}
                 </SwiperSlide>
-            ))}
-        </Swiper>
-    );
+            );
+        })}
+    </Swiper>
+);
+
+const ensureMarqueeDensity = (logos: PartnerLogo[]): PartnerLogo[] => {
+    if (logos.length === 0 || logos.length >= 8) {
+        return logos;
+    }
+
+    const filled: PartnerLogo[] = [];
+
+    while (filled.length < 8) {
+        filled.push(...logos);
+    }
+
+    return filled;
 };
+
+const rotateLogos = (logos: PartnerLogo[], offset: number) =>
+    logos.map((_, index) => logos[(index + offset) % logos.length]);
+
+const isHttpUrl = (value?: string | null): value is string =>
+    Boolean(value && /^https?:\/\//i.test(value));

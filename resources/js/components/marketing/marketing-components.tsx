@@ -839,7 +839,7 @@ export const ContactInfoGrid = () => {
                 label: 'Address',
                 value:
                     settings.address ||
-                    'Jalan Raya Jambangan 135-137, Surabaya, Jawa Timur',
+                    'Jalan Raya Jambangan 70, Surabaya, Jawa Timur, Indonesia',
             },
             {
                 icon: Phone,
