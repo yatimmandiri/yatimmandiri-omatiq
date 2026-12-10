@@ -6,6 +6,9 @@ use App\Models\Core\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class EventConsumptionLog extends Model
 {
@@ -131,50 +134,161 @@ class EventConsumptionLog extends Model
         ];
     }
 
-    public static function redeem(string $type, int $id, ?int $userId = null, ?string $notes = null, bool $force = false): array
+    /**
+     * Batch build consumption availability & logs for multiple targets in a single DB query (anti-N+1).
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public static function batchBuildPayloads(string $type, array $ids, int $cooldownMinutes = self::COOLDOWN_MINUTES): array
     {
-        $currentCount = static::countToday($type, $id);
-        if ($currentCount >= self::DAILY_QUOTA) {
-            return [
-                'success' => false,
-                'message' => 'Jatah konsumsi hari ini sudah habis (maksimal 3x per hari).',
-                'remaining' => 0,
+        if (empty($ids)) {
+            return [];
+        }
+
+        $groupedLogs = static::query()
+            ->with('verifier:id,name')
+            ->where('consumable_type', $type)
+            ->whereIn('consumable_id', $ids)
+            ->today()
+            ->orderBy('redeemed_at', 'asc')
+            ->get()
+            ->groupBy('consumable_id');
+
+        $payloads = [];
+        foreach ($ids as $id) {
+            $logs = $groupedLogs->get($id, collect());
+            $currentCount = $logs->count();
+            $remaining = max(0, self::DAILY_QUOTA - $currentCount);
+
+            $formattedLogs = $logs->map(fn ($log) => [
+                'id' => $log->id,
+                'session_number' => $log->session_number,
+                'redeemed_at' => $log->redeemed_at?->timezone('Asia/Jakarta')->format('H:i'),
+                'redeemed_at_full' => $log->redeemed_at?->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i'),
+                'verifier_name' => $log->verifier?->name ?? 'Sistem',
+                'notes' => $log->notes,
+            ])->values()->all();
+
+            if ($currentCount >= self::DAILY_QUOTA) {
+                $payloads[$id] = [
+                    'remaining' => 0,
+                    'count' => $currentCount,
+                    'max' => self::DAILY_QUOTA,
+                    'can_redeem' => false,
+                    'reason' => 'exhausted',
+                    'next_session' => null,
+                    'message' => 'Jatah konsumsi hari ini sudah habis (seluruh 3 porsi telah selesai diambil).',
+                    'last_redeemed_time' => null,
+                    'next_available_time' => null,
+                    'minutes_left' => null,
+                    'logs' => $formattedLogs,
+                ];
+
+                continue;
+            }
+
+            $latestLog = $logs->last();
+            if ($latestLog && $latestLog->redeemed_at) {
+                $minutesDiff = $latestLog->redeemed_at->diffInMinutes(now());
+                if ($minutesDiff < $cooldownMinutes) {
+                    $nextAvailableAt = $latestLog->redeemed_at->copy()->addMinutes($cooldownMinutes);
+                    $minutesLeft = $cooldownMinutes - $minutesDiff;
+
+                    $payloads[$id] = [
+                        'remaining' => $remaining,
+                        'count' => $currentCount,
+                        'max' => self::DAILY_QUOTA,
+                        'can_redeem' => false,
+                        'reason' => 'cooldown',
+                        'next_session' => $currentCount + 1,
+                        'message' => "Porsi ke-{$latestLog->session_number} baru saja diambil pukul {$latestLog->redeemed_at->timezone('Asia/Jakarta')->format('H:i')} WIB. Sesi makan berikutnya tersedia pukul {$nextAvailableAt->timezone('Asia/Jakarta')->format('H:i')} WIB (jeda 2 jam antar waktu makan).",
+                        'last_redeemed_time' => $latestLog->redeemed_at->timezone('Asia/Jakarta')->format('H:i'),
+                        'next_available_time' => $nextAvailableAt->timezone('Asia/Jakarta')->format('H:i'),
+                        'minutes_left' => $minutesLeft,
+                        'logs' => $formattedLogs,
+                    ];
+
+                    continue;
+                }
+            }
+
+            $payloads[$id] = [
+                'remaining' => $remaining,
+                'count' => $currentCount,
+                'max' => self::DAILY_QUOTA,
+                'can_redeem' => true,
+                'reason' => 'ready',
+                'next_session' => $currentCount + 1,
+                'message' => 'Siap diambil untuk Porsi ke-'.($currentCount + 1),
+                'last_redeemed_time' => null,
+                'next_available_time' => null,
+                'minutes_left' => null,
+                'logs' => $formattedLogs,
             ];
         }
 
-        // Validasi jeda 2 jam (kecuali di-force oleh Administrator)
-        if (! $force) {
-            $check = static::checkAvailability($type, $id);
-            if (! $check['can_redeem']) {
+        return $payloads;
+    }
+
+    public static function redeem(string $type, int $id, ?int $userId = null, ?string $notes = null, bool $force = false): array
+    {
+        $today = today()->toDateString();
+
+        return Cache::lock("consumption_redeem_lock:{$type}:{$id}:{$today}", 10)->block(5, function () use ($type, $id, $userId, $notes, $force) {
+            return DB::transaction(function () use ($type, $id, $userId, $notes, $force) {
+                $currentCount = static::countToday($type, $id);
+                if ($currentCount >= self::DAILY_QUOTA) {
+                    return [
+                        'success' => false,
+                        'message' => 'Jatah konsumsi hari ini sudah habis (maksimal 3x per hari).',
+                        'remaining' => 0,
+                    ];
+                }
+
+                // Validasi jeda 2 jam (kecuali di-force oleh Administrator)
+                if (! $force) {
+                    $check = static::checkAvailability($type, $id);
+                    if (! $check['can_redeem']) {
+                        return [
+                            'success' => false,
+                            'message' => $check['message'],
+                            'remaining' => $check['remaining'],
+                            'is_cooldown' => ($check['reason'] === 'cooldown'),
+                        ];
+                    }
+                }
+
+                $sessionNumber = $currentCount + 1;
+
+                try {
+                    $log = static::create([
+                        'consumable_type' => $type,
+                        'consumable_id' => $id,
+                        'event_date' => today(),
+                        'redeemed_at' => now(),
+                        'redeemed_by' => $userId,
+                        'session_number' => $sessionNumber,
+                        'notes' => $notes,
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    return [
+                        'success' => false,
+                        'message' => 'Pengambilan konsumsi untuk sesi ini sudah tercatat sebelumnya.',
+                        'remaining' => static::remainingToday($type, $id),
+                    ];
+                }
+
+                $remaining = max(0, self::DAILY_QUOTA - ($currentCount + 1));
+
                 return [
-                    'success' => false,
-                    'message' => $check['message'],
-                    'remaining' => $check['remaining'],
-                    'is_cooldown' => ($check['reason'] === 'cooldown'),
+                    'success' => true,
+                    'message' => "Pengambilan konsumsi Porsi ke-{$sessionNumber} berhasil dicatat. Sisa jatah: {$remaining}x.",
+                    'remaining' => $remaining,
+                    'log' => $log,
                 ];
-            }
-        }
-
-        $sessionNumber = $currentCount + 1;
-
-        $log = static::create([
-            'consumable_type' => $type,
-            'consumable_id' => $id,
-            'event_date' => today(),
-            'redeemed_at' => now(),
-            'redeemed_by' => $userId,
-            'session_number' => $sessionNumber,
-            'notes' => $notes,
-        ]);
-
-        $remaining = max(0, self::DAILY_QUOTA - ($currentCount + 1));
-
-        return [
-            'success' => true,
-            'message' => "Pengambilan konsumsi Porsi ke-{$sessionNumber} berhasil dicatat. Sisa jatah: {$remaining}x.",
-            'remaining' => $remaining,
-            'log' => $log,
-        ];
+            });
+        });
     }
 
     public static function redeemBatchForChaperoneStudents(
@@ -191,8 +305,10 @@ class EventConsumptionLog extends Model
             $chaperoneNote .= " - {$customNotes}";
         }
 
-        $participants = Participant::with('student:id,full_name')
-            ->whereIn('id', $participantIds)
+        // Strict scoping: hanya peserta yang benar-benar terhubung ke pendamping ini
+        $participants = $chaperone->participants()
+            ->with('student:id,full_name')
+            ->whereIn('participants.id', $participantIds)
             ->get();
 
         $successList = [];

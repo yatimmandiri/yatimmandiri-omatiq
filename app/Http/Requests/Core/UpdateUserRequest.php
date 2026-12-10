@@ -31,19 +31,15 @@ class UpdateUserRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:100', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:20'],
             'password' => ['nullable', 'confirmed'],
-            'role' => ['required'],
+            'role' => ['required_without:roles', 'nullable', 'string', 'exists:roles,name'],
+            'roles' => ['required_without:role', 'array', 'min:1'],
+            'roles.*' => ['string', 'exists:roles,name'],
             'branch' => ['nullable', 'string', 'max:100'],
         ];
     }
 
     protected function prepareForValidation()
     {
-        $cekEmail = User::where('email', $this->email)->first();
-
-        if ($cekEmail) {
-            $this->request->remove('email');
-        }
-
         if ($this->password == null) {
             $this->request->remove('password');
         }

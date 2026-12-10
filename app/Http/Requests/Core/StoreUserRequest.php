@@ -27,7 +27,9 @@ class StoreUserRequest extends FormRequest
             'email' => ['required', 'email', 'unique:users'],
             'phone' => ['nullable', 'string', 'max:20'],
             'password' => ['required', 'confirmed'],
-            'role' => ['required'],
+            'role' => ['required_without:roles', 'nullable', 'string', 'exists:roles,name'],
+            'roles' => ['required_without:role', 'array', 'min:1'],
+            'roles.*' => ['string', 'exists:roles,name'],
             'branch' => ['nullable', 'string', 'max:100'],
         ];
     }

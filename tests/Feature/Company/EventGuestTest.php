@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\VipInvitationMail;
 use App\Mail\VipPassTicketMail;
 use App\Models\Company\EventGuest;
 use App\Models\Core\User;
@@ -7,6 +8,7 @@ use Database\Seeders\UserRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -187,24 +189,38 @@ test('admin can bulk download rsvp qr codes as zip archive', function () {
     expect($response->headers->get('content-type'))->toBe('application/zip');
 });
 
-test('vip guest can view rsvp page using code and confirm attendance which sends VipPassTicketMail', function () {
+test('vip guest can view rsvp page using rsvp_token and confirm attendance while sequential code is blocked', function () {
     $guest = EventGuest::create([
         'code' => 'INV-00005',
         'name' => 'Ibu Hj. Khofifah Indar Parawansa',
         'category' => 'vip',
         'email' => 'khofifah@undangan.local',
+        'phone' => '081999888777',
         'status' => 'invited',
         'table_number' => 'Meja VVIP Utama',
         'seat_count' => 1,
         'event_year' => 2026,
     ]);
 
-    // 1. View RSVP page using code (printed on physical invitation)
-    $showResponse = $this->get(route('home.guest.rsvp', ['identifier' => $guest->code]));
+    // 0. Sequential INV code enumeration must return 404
+    $this->get(route('home.guest.rsvp', ['identifier' => $guest->code]))->assertNotFound();
+    $this->post(route('home.guest.rsvp.confirm', ['identifier' => $guest->code]), [
+        'attendance' => 'confirmed',
+        'name' => 'Penyerang',
+        'email' => 'attacker@evil.local',
+        'phone' => '0800000000',
+    ])->assertNotFound();
+
+    // 1. View RSVP page using random rsvp_token (PII email/phone hidden while invited)
+    $showResponse = $this->get(route('home.guest.rsvp', ['identifier' => $guest->rsvp_token]));
     $showResponse->assertOk();
+    $showResponse->assertInertia(fn ($page) => $page
+        ->where('guest.email', null)
+        ->where('guest.phone', null)
+    );
 
     // 2. Submit confirmation with representative details and companion
-    $postResponse = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $guest->code]), [
+    $postResponse = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $guest->rsvp_token]), [
         'name' => 'Dr. H. Bambang Subroto, M.Si',
         'email' => 'bambang.subroto@undangan.local',
         'phone' => '081234567890',
@@ -240,7 +256,7 @@ test('press guest parent with seat_count quota creates individual child INV code
     ]);
 
     // 1st journalist registers
-    $res1 = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $parent->code]), [
+    $res1 = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $parent->rsvp_token]), [
         'name' => 'Ahmad Jurnalis',
         'email' => 'ahmad@jawapos.local',
         'phone' => '081399887766',
@@ -255,7 +271,7 @@ test('press guest parent with seat_count quota creates individual child INV code
         ->and($child1->status)->toBe('confirmed');
 
     // 2nd journalist registers
-    $res2 = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $parent->code]), [
+    $res2 = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $parent->rsvp_token]), [
         'name' => 'Budi Reporter',
         'email' => 'budi@jawapos.local',
         'phone' => '081399887755',
@@ -266,7 +282,7 @@ test('press guest parent with seat_count quota creates individual child INV code
     expect($parent->children()->count())->toBe(2);
 
     // 3rd journalist should be blocked because quota (2) is full
-    $res3 = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $parent->code]), [
+    $res3 = $this->post(route('home.guest.rsvp.confirm', ['identifier' => $parent->rsvp_token]), [
         'name' => 'Cici Fotografer',
         'email' => 'cici@jawapos.local',
         'phone' => '081399887744',
@@ -293,7 +309,20 @@ test('admin can print single guest invitation as A5 landscape', function () {
     $response->assertOk()
         ->assertViewIs('invitations.guest-invitation')
         ->assertSee('Kementerian Agama Jawa Timur')
-        ->assertSee('Grand Final OMATIQ');
+        ->assertSee('Grand Final OMATIQ')
+        ->assertSee('Download PDF (A4)');
+
+    $pdfResponse = $this->actingAs($admin)->get(route('admin.companies.guests.invitation', [
+        'guest' => $guest->id,
+        'format' => 'pdf',
+        'download' => 1,
+    ]));
+    $pdfResponse->assertOk();
+    expect($pdfResponse->headers->get('content-type'))->toContain('application/pdf');
+
+    $pdfContent = $pdfResponse->getContent();
+    preg_match_all('/\/Type\s*\/Page\b/', (string) $pdfContent, $pageMatches);
+    expect(count($pageMatches[0]))->toBe(1);
 });
 
 test('admin can bulk print guest invitations', function () {
@@ -341,7 +370,10 @@ test('non-vip guest can check-in normally at unified gate /verifikasi/', functio
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
-    $response = $this->actingAs($admin)->get(route('home.registration.verify', ['registrationNumber' => $guest->code]));
+    $response = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
+        'code' => $guest->code,
+        'checkpoint' => 'venue_lomba',
+    ]);
     $response->assertOk();
 
     $guest->refresh();
@@ -349,7 +381,7 @@ test('non-vip guest can check-in normally at unified gate /verifikasi/', functio
         ->and($guest->checked_in_at)->not->toBeNull();
 });
 
-test('unauthenticated guest scanning universal qr /verifikasi/{code} is redirected to rsvp page', function () {
+test('unauthenticated guest scanning universal qr /verifikasi/{rsvp_token} redirects to rsvp while INV code redirects to login', function () {
     $guest = EventGuest::create([
         'code' => 'INV-00100',
         'name' => 'Instansi Tamu VIP',
@@ -359,11 +391,14 @@ test('unauthenticated guest scanning universal qr /verifikasi/{code} is redirect
         'event_year' => 2026,
     ]);
 
-    $response = $this->get(route('home.registration.verify', ['registrationNumber' => $guest->code]));
-    $response->assertRedirect(route('home.guest.rsvp', ['identifier' => $guest->code]));
+    $this->get(route('home.registration.verify', ['registrationNumber' => $guest->code]))
+        ->assertRedirect(route('login'));
+
+    $this->get(route('home.registration.verify', ['registrationNumber' => $guest->rsvp_token]))
+        ->assertRedirect(route('home.guest.rsvp', ['identifier' => $guest->rsvp_token]));
 });
 
-test('authenticated verifier scanning universal qr for invited guest who forgot rsvp still checks them in', function () {
+test('authenticated verifier checking in invited guest who forgot rsvp still marks them attended', function () {
     $guest = EventGuest::create([
         'code' => 'INV-00101',
         'name' => 'Instansi Lupa RSVP',
@@ -376,7 +411,10 @@ test('authenticated verifier scanning universal qr for invited guest who forgot 
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('Administrators');
 
-    $response = $this->actingAs($admin)->get(route('home.registration.verify', ['registrationNumber' => $guest->code]));
+    $response = $this->actingAs($admin)->followingRedirects()->post(route('home.verification.checkin'), [
+        'code' => $guest->code,
+        'checkpoint' => 'venue_lomba',
+    ]);
     $response->assertOk();
 
     $guest->refresh();
@@ -411,4 +449,124 @@ test('guest getData endpoint respects perPage, sorting and page parameters from 
     $res25->assertOk();
     expect($res25->json('per_page'))->toBe(25)
         ->and(count($res25->json('data')))->toBe(25);
+});
+
+test('undangan, halaman rsvp, dan email vip menampilkan urutan rundown vip terbaru', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $vip = EventGuest::create([
+        'code' => 'INV-00201',
+        'name' => 'Tamu VIP Rundown',
+        'category' => 'vip',
+        'email' => 'vip.rundown@omatiq.test',
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $expectedVipRundown = [
+        'Pembukaan & Sambutan (08.00-09.00 WIB)',
+        "Grand Final Al-Qur'an (09.00-11.00 WIB)",
+        'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+        'Grand Final Matematika (13.30-14.30 WIB)',
+        'Pengumuman Pemenang (14.30-15.00 WIB)',
+    ];
+
+    // 1. Undangan cetak / HTML
+    $invitationHtml = $this->actingAs($admin)
+        ->get(route('admin.companies.guests.invitation', $vip))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Pembukaan &amp; Sambutan (08.00-09.00 WIB)',
+            'Grand Final Al-Qur&#039;an (09.00-11.00 WIB)',
+            'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+            'Grand Final Matematika (13.30-14.30 WIB)',
+            'Pengumuman Pemenang (14.30-15.00 WIB)',
+        ], false)
+        ->getContent();
+
+    expect($invitationHtml)->not->toContain('Grand Final Matematika (11.00-12.30 WIB)')
+        ->and($invitationHtml)->not->toContain('Sholawat dan Senandung Islami bersama Haddad Alwi (13.30-14.30 WIB)');
+
+    // 2. Halaman konfirmasi RSVP Inertia props
+    $this->get(route('home.guest.rsvp', ['identifier' => $vip->rsvp_token]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('rundown', $expectedVipRundown)
+        );
+
+    // 3. Email undangan VIP
+    $mailable = new VipInvitationMail($vip);
+    $renderedMail = $mailable->render();
+
+    expect($renderedMail)
+        ->toContain('Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)')
+        ->toContain('Grand Final Matematika (13.30-14.30 WIB)');
+});
+
+test('admin can bulk download individual guest invitation pdfs packed inside a zip archive', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $vip = EventGuest::create([
+        'code' => 'INV-00051',
+        'name' => 'Tamu VIP Satu',
+        'institution' => 'Yayasan Yatim Mandiri',
+        'category' => 'vip',
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $press = EventGuest::create([
+        'code' => 'INV-00052',
+        'name' => 'Jurnalis Media Dua',
+        'institution' => 'RRI Jakarta',
+        'category' => 'press',
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $response = $this->actingAs($admin)->post(route('admin.companies.guests.bulk-download-invitations'), [
+        'ids' => [$vip->id, $press->id],
+    ]);
+
+    $response->assertOk();
+    expect($response->headers->get('content-type'))->toBe('application/zip')
+        ->and($response->headers->get('content-disposition'))->toContain('Undangan-Tamu-OMATIQ-2026-(2-Tamu).zip');
+
+    $zipPath = $response->baseResponse->getFile()->getPathname();
+    $zip = new ZipArchive;
+    expect($zip->open($zipPath))->toBeTrue()
+        ->and($zip->numFiles)->toBe(2);
+
+    $entries = [
+        $zip->getNameIndex(0),
+        $zip->getNameIndex(1),
+    ];
+
+    expect($entries)->toContain('Undangan-VIP-INV-00051-tamu-vip-satu.pdf')
+        ->toContain('Undangan-Press-INV-00052-jurnalis-media-dua.pdf')
+        ->and(str_starts_with((string) $zip->getFromIndex(0), '%PDF-'))->toBeTrue()
+        ->and(str_starts_with((string) $zip->getFromIndex(1), '%PDF-'))->toBeTrue();
+
+    $zip->close();
+    @unlink($zipPath);
+});
+
+test('bulk invitation zip enforces authorization and requires ids unless all is set', function () {
+    Role::firstOrCreate(['name' => 'Cabang', 'guard_name' => 'web']);
+
+    $cabang = User::factory()->create(['email_verified_at' => now()]);
+    $cabang->assignRole('Cabang');
+
+    $this->actingAs($cabang)
+        ->post(route('admin.companies.guests.bulk-download-invitations'), ['all' => true])
+        ->assertForbidden();
+
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $this->actingAs($admin)
+        ->postJson(route('admin.companies.guests.bulk-download-invitations'), [])
+        ->assertStatus(422);
 });

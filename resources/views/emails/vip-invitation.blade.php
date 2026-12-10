@@ -209,6 +209,18 @@
                         <div class="info-label">Kapasitas Kursi</div>
                         <div class="info-value">{{ $guest->seat_count }} Kursi (Termasuk Pendamping)</div>
                     </div>
+                    @if(! empty($rundownItems))
+                    <div class="info-row">
+                        <div class="info-label">Rangkaian Acara</div>
+                        <div class="info-value" style="font-weight: 500; font-size: 13px;">
+                            <ul style="margin: 4px 0 0 18px; padding: 0;">
+                                @foreach($rundownItems as $item)
+                                    <li style="margin-bottom: 3px;">{{ $item }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                    @endif
                 </div>
 
                 <!-- Call To Action -->
@@ -226,7 +238,9 @@
             <!-- Footer -->
             <div class="footer">
                 &copy; {{ date('Y') }} Panitia Pelaksana OMATIQ &bull; Laznas Yatim Mandiri<br>
-                Informasi & Konfirmasi: <a href="https://omatiq.com">www.omatiq.com</a> &bull; Hotline: 0811-1234-5678<br>
+                @php($contact = $guest->support_contact)
+                Informasi & Konfirmasi: <a href="https://omatiq.com">www.omatiq.com</a> &bull;
+                Pusat Layanan Tamu Undangan ({{ $contact['label'] }}): <a href="{{ $contact['whatsapp_url'] }}" style="color: #17524A; font-weight: 700; text-decoration: underline;">{{ $contact['phone'] }}</a><br>
                 Email ini dikirim otomatis kepada alamat terdaftar: {{ $guest->email }}.
             </div>
         </div>

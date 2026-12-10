@@ -19,15 +19,19 @@ export const UserForm = ({ dataId }: { dataId?: number }) => {
             branch: user?.branch || '',
             password: '',
             password_confirmation: '',
-            role: user?.roles?.[0]?.id || '',
+            roles: (user?.roles?.map((r: any) => String(r.id)) ||
+                []) as string[],
         },
     );
 
     // transformData
     transform((data: any) => ({
         ...data,
-        role: roles?.filter((role: any) => role?.id === parseInt(data?.role))[0]
-            ?.name,
+        roles: (roles ?? [])
+            .filter((role: any) =>
+                (data?.roles ?? []).map(String).includes(String(role?.id)),
+            )
+            .map((role: any) => role?.name),
         ...(dataId && { _method: 'put' }),
     }));
 
@@ -87,14 +91,29 @@ export const UserForm = ({ dataId }: { dataId?: number }) => {
                 />
                 <SelectComponent
                     label="Role"
+                    multiple={true}
+                    placeholder="Pilih satu atau lebih role..."
                     data={roles.map((role: any) => ({
-                        value: role.id,
+                        value: String(role.id),
                         label: role.name,
                     }))}
-                    dataSelected={data.role}
-                    handleOnChange={(value: any) => setData('role', value)}
-                    errors={errors.role && errors.role}
-                    helperText={errors.role && errors.role}
+                    dataSelected={data.roles}
+                    handleOnChange={(value: any) => setData('roles', value)}
+                    errors={
+                        errors.roles ||
+                        (errors as Record<string, string | undefined>)[
+                            'roles.0'
+                        ] ||
+                        (errors as Record<string, string | undefined>).role
+                    }
+                    helperText={
+                        errors.roles ||
+                        (errors as Record<string, string | undefined>)[
+                            'roles.0'
+                        ] ||
+                        (errors as Record<string, string | undefined>).role ||
+                        'Bisa memilih lebih dari 1 role (misal Verifikator + Driver). Hindari menggabungkan dengan role Teacher.'
+                    }
                 />
                 <InputTextComponent
                     type="text"
@@ -105,7 +124,11 @@ export const UserForm = ({ dataId }: { dataId?: number }) => {
                     handleOnChange={(value: string) => setData('branch', value)}
                     color={errors.branch ? 'danger' : 'default'}
                     errors={errors.branch && errors.branch}
-                    helperText={errors.branch ? errors.branch : 'Wajib diisi untuk pengguna dengan Role Cabang agar data terfilter otomatis.'}
+                    helperText={
+                        errors.branch
+                            ? errors.branch
+                            : 'Wajib diisi untuk pengguna dengan Role Cabang agar data terfilter otomatis.'
+                    }
                 />
                 <InputTextComponent
                     type={showPassword ? 'text' : 'password'}

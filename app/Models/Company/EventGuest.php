@@ -39,6 +39,29 @@ class EventGuest extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
+    public const VIP_RUNDOWN = [
+        'Pembukaan & Sambutan (08.00-09.00 WIB)',
+        "Grand Final Al-Qur'an (09.00-11.00 WIB)",
+        'Sholawat dan Senandung Islami bersama Haddad Alwi (11.00-12.30 WIB)',
+        'Grand Final Matematika (13.30-14.30 WIB)',
+        'Pengumuman Pemenang (14.30-15.00 WIB)',
+    ];
+
+    public const PRESS_RUNDOWN = [
+        'Registrasi (09.00 - 10.00)',
+        'Press Conference OMATIQ 2026 (10.00 - 11.30)',
+        'Ishoma (11.30 - 12.30)',
+        'Press Conference Tema Tahunan 2027 (12.30 - 14.00)',
+    ];
+
+    /**
+     * @return array<int, string>
+     */
+    public static function rundownItems(bool $isPress = false): array
+    {
+        return $isPress ? self::PRESS_RUNDOWN : self::VIP_RUNDOWN;
+    }
+
     protected function casts(): array
     {
         return [
@@ -57,6 +80,15 @@ class EventGuest extends Model
             ->logFillable()
             ->logOnlyDirty()
             ->useLogName('System');
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $guest): void {
+            if (empty($guest->rsvp_token)) {
+                $guest->rsvp_token = Str::random(40);
+            }
+        });
     }
 
     public function creator(): BelongsTo
@@ -81,7 +113,7 @@ class EventGuest extends Model
 
     public function getRsvpUrlAttribute(): ?string
     {
-        return route('home.guest.rsvp', ['identifier' => $this->code]);
+        return route('home.guest.rsvp', ['identifier' => $this->ensureRsvpToken()]);
     }
 
     public function ensureRsvpToken(): string
@@ -106,6 +138,25 @@ class EventGuest extends Model
         }
 
         return '/storage/'.ltrim($this->photo_path, '/');
+    }
+
+    /**
+     * Resolve the dedicated PIC WhatsApp contact based on guest category.
+     *
+     * @return array{phone: string, label: string, whatsapp_url: string}
+     */
+    public function getSupportContactAttribute(): array
+    {
+        $isPress = in_array(strtolower((string) $this->category), ['press', 'media'], true);
+
+        $phone = $isPress ? '628994291548' : '6285732197963';
+        $label = $isPress ? 'Panitia Humas & Media' : 'Panitia Layanan Tamu VIP';
+
+        return [
+            'phone' => $phone,
+            'label' => $label,
+            'whatsapp_url' => "https://wa.me/{$phone}",
+        ];
     }
 
     public static function generateCode(?int $eventYear = null): string

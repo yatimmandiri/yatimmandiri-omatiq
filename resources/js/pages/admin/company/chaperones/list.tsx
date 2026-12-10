@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { dashboard } from '@/routes/admin';
 import chaperones from '@/routes/admin/companies/chaperones';
+import { submitBulkCardDownload } from '@/utils/bulk-card-download';
 import { confirmDelete } from '@/utils/sweetalert';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
@@ -35,6 +36,7 @@ import {
     CheckCircle2,
     ChevronDown,
     Clock3,
+    Download,
     Eye,
     Filter,
     MoreHorizontal,
@@ -74,6 +76,7 @@ export default function ListChaperonesPage() {
 
     const [filterValue, setFilterValue] = useState<Record<string, string>>({});
     const [refreshData, setRefreshData] = useState(false);
+    const [selectedRows, setSelectedRows] = useState<any[]>([]);
 
     // Modal state for Admin rejection or status notes
     const [verifyModalOpen, setVerifyModalOpen] = useState(false);
@@ -520,6 +523,36 @@ export default function ListChaperonesPage() {
                             Reset Filter
                         </Button>
                     )}
+
+                    {selectedRows.length > 0 && (
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    submitBulkCardDownload(
+                                        chaperones.bulkCards().url,
+                                        selectedRows,
+                                        'Pendamping',
+                                    )
+                                }
+                                className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold text-xs"
+                            >
+                                <Download className="mr-1.5 h-3.5 w-3.5" />
+                                Download ID Card ({selectedRows.length})
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setSelectedRows([])}
+                                className="text-xs text-muted-foreground"
+                            >
+                                Batal Pilih
+                            </Button>
+                        </div>
+                    )}
                 </div>
 
                 {/* DataTable - withActions={false} prevents duplicated action column */}
@@ -530,6 +563,7 @@ export default function ListChaperonesPage() {
                         filterValue={filterValue}
                         refreshData={refreshData}
                         setRefreshData={setRefreshData}
+                        setRowSelection={setSelectedRows}
                         urlFetchData={chaperones.data().url}
                         initialSorting={[{ id: 'created_at', desc: true }]}
                         formatDataExport={(items: any[]) =>

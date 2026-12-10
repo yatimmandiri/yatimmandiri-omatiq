@@ -1,6 +1,7 @@
 <?php
 
 use App\Settings\SiteSettings;
+use App\Settings\VerificationSettings;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelSettings\SettingsCasts\DataCast;
 use Spatie\LaravelSettings\SettingsCasts\DateTimeInterfaceCast;
@@ -16,6 +17,7 @@ return [
      */
     'settings' => [
         SiteSettings::class,
+        VerificationSettings::class,
     ],
 
     /*

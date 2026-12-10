@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\Company\OlimpiadeScheduleController;
 use App\Http\Controllers\Admin\Company\OlimpiadeVideoController;
 use App\Http\Controllers\Admin\Company\ParticipantController;
 use App\Http\Controllers\Admin\Company\PeriodController;
+use App\Http\Controllers\Admin\Company\PickupController;
 use App\Http\Controllers\Admin\Company\ReviewController;
 use App\Http\Controllers\Admin\Company\SanggarController;
 use App\Http\Controllers\Admin\Company\SliderController;
@@ -100,6 +101,7 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::resource('olimpiade-schedules', OlimpiadeScheduleController::class)
             ->parameters(['olimpiade-schedules' => 'olimpiadeSchedule']);
 
+        Route::post('participants/bulk-cards', [ParticipantCardController::class, 'bulkPrint'])->name('participants.bulk-cards');
         Route::get('participants/{participant}/card', [ParticipantCardController::class, 'print'])->name('participants.card');
         Route::post('participants/bulk-national-qualify', [ParticipantController::class, 'bulkNationalQualify'])->name('participants.bulk-national-qualify');
         Route::post('participants/{participant}/national-re-register-binaan', [ParticipantController::class, 'nationalReRegisterBinaan'])->name('participants.national-re-register-binaan');
@@ -115,9 +117,26 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
 
         Route::get('national-monitoring/data', [NationalMonitoringController::class, 'getData'])->name('national-monitoring.data');
         Route::get('national-monitoring', [NationalMonitoringController::class, 'index'])->name('national-monitoring.index');
+        Route::post('national-monitoring/chaperones/{nationalChaperone}/reset-checkin', [NationalMonitoringController::class, 'resetChaperoneCheckIn'])->name('national-monitoring.chaperones.reset-checkin');
+        Route::post('national-monitoring/chaperones/{nationalChaperone}/reset-pack', [NationalMonitoringController::class, 'resetChaperonePack'])->name('national-monitoring.chaperones.reset-pack');
+        Route::post('national-monitoring/committees/{eventCommittee}/reset-checkin', [NationalMonitoringController::class, 'resetCommitteeCheckIn'])->name('national-monitoring.committees.reset-checkin');
         Route::post('national-monitoring/{nationalParticipant}/reset-checkin', [NationalMonitoringController::class, 'resetCheckIn'])->name('national-monitoring.reset-checkin');
         Route::post('national-monitoring/{nationalParticipant}/reset-pack', [NationalMonitoringController::class, 'resetPack'])->name('national-monitoring.reset-pack');
 
+        Route::get('pickups/data', [PickupController::class, 'getData'])->name('pickups.data');
+        Route::get('pickups/eligible-passengers', [PickupController::class, 'eligiblePassengers'])->name('pickups.eligible');
+        Route::post('pickups/drivers', [PickupController::class, 'storeDriver'])->name('pickups.drivers.store');
+        Route::post('pickups/manifests/{pickupManifest}/transfer', [PickupController::class, 'transferPassenger'])->name('pickups.manifests.transfer');
+        Route::put('pickups/manifests/{pickupManifest}/status', [PickupController::class, 'updatePassengerStatus'])->name('pickups.manifests.status');
+        Route::delete('pickups/manifests/{pickupManifest}', [PickupController::class, 'removePassenger'])->name('pickups.manifests.destroy');
+        Route::post('pickups/{pickupVehicle}/passengers', [PickupController::class, 'assignPassengers'])->name('pickups.passengers.store');
+        Route::get('pickups', [PickupController::class, 'index'])->name('pickups.index');
+        Route::post('pickups', [PickupController::class, 'store'])->name('pickups.store');
+        Route::get('pickups/{pickupVehicle}', [PickupController::class, 'show'])->name('pickups.show');
+        Route::put('pickups/{pickupVehicle}', [PickupController::class, 'update'])->name('pickups.update');
+        Route::delete('pickups/{pickupVehicle}', [PickupController::class, 'destroy'])->name('pickups.destroy');
+
+        Route::post('chaperones/bulk-cards', [NationalChaperoneController::class, 'bulkPrintCard'])->name('chaperones.bulk-cards');
         Route::get('chaperones/{chaperone}/card', [NationalChaperoneController::class, 'printCard'])->name('chaperones.card');
         Route::put('chaperones/{chaperone}/verify', [NationalChaperoneController::class, 'verify'])->name('chaperones.verify');
         Route::get('chaperones/teacher-detail/{id}', [NationalChaperoneController::class, 'teacherDetail'])->name('chaperones.teacher-detail');
@@ -128,6 +147,7 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
 
         Route::get('committees/template', [EventCommitteeController::class, 'template'])->name('committees.template');
         Route::post('committees/import', [EventCommitteeController::class, 'import'])->name('committees.import');
+        Route::post('committees/bulk-cards', [EventCommitteeController::class, 'bulkPrintCard'])->name('committees.bulk-cards');
         Route::get('committees/{committee}/card', [EventCommitteeController::class, 'printCard'])->name('committees.card');
         Route::post('committees/bulk-check-in', [EventCommitteeController::class, 'bulkCheckIn'])->name('committees.bulk-check-in');
         Route::put('committees/{committee}/status', [EventCommitteeController::class, 'status'])->name('committees.status');
@@ -139,6 +159,7 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::get('guests/{guest}/download-rsvp-qr', [EventGuestController::class, 'downloadRsvpQr'])->name('guests.download-rsvp-qr');
         Route::post('guests/{guest}/reset-rsvp', [EventGuestController::class, 'resetRsvp'])->name('guests.reset-rsvp');
         Route::match(['get', 'post'], 'guests/bulk-invitations', [EventGuestController::class, 'bulkPrintInvitations'])->name('guests.bulk-invitations');
+        Route::post('guests/bulk-download-invitations', [EventGuestController::class, 'bulkDownloadInvitationsZip'])->name('guests.bulk-download-invitations');
         Route::post('guests/bulk-download-rsvp-qr', [EventGuestController::class, 'bulkDownloadRsvpQr'])->name('guests.bulk-download-rsvp-qr');
         Route::post('guests/bulk-check-in', [EventGuestController::class, 'bulkCheckIn'])->name('guests.bulk-check-in');
         Route::put('guests/{guest}/status', [EventGuestController::class, 'status'])->name('guests.status');

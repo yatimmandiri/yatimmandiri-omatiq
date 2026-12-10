@@ -317,6 +317,37 @@ class EventCommitteeController extends Controller
         return $this->renderCardView($request, $committee);
     }
 
+    public function bulkPrintCard(Request $request)
+    {
+        $this->authorize('viewAny', EventCommittee::class);
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:150'],
+            'ids.*' => ['integer', 'distinct', 'exists:event_committees,id'],
+        ]);
+
+        $committees = EventCommittee::query()
+            ->whereIn('id', $validated['ids'])
+            ->orderBy('code')
+            ->get();
+
+        if ($committees->isEmpty()) {
+            return back()->with('error', 'Tidak ada data panitia yang ditemukan untuk diunduh.');
+        }
+
+        $bulkCards = $committees
+            ->map(fn (EventCommittee $committee) => $this->buildCardPayload($committee))
+            ->all();
+
+        $firstCard = $bulkCards[0];
+
+        return view('cards.committee-card', array_merge($firstCard, [
+            'isBulk' => true,
+            'bulkCards' => $bulkCards,
+            'isPdf' => false,
+        ]));
+    }
+
     public function publicPrintCard(Request $request, string $identifier)
     {
         $code = trim($identifier);
@@ -334,24 +365,8 @@ class EventCommitteeController extends Controller
             abort(403, 'Kartu tanda pengenal panitia hanya dapat dicetak setelah diaktifkan secara resmi oleh Administrator.');
         }
 
-        $committeeIdFormatted = $committee->code;
-        $verifyUrl = route('home.committee.verify', ['code' => $committee->code]);
-        $isVerified = $committee->status === 'active';
-        $qrCodeColor = $isVerified ? '#09767a' : '#94a3b8';
-        $qrCodeSvg = $this->barcodeService->generateQrCodeSvg($verifyUrl, size: 160, color: $qrCodeColor);
-        $barcodeSvg = $this->barcodeService->generateCode128Svg($committee->code, height: 26, barWidth: 1.1, color: $qrCodeColor);
-
         $isPdf = $request->query('format') === 'pdf';
-
-        $data = [
-            'committee' => $committee,
-            'committeeIdFormatted' => $committeeIdFormatted,
-            'verifyUrl' => $verifyUrl,
-            'qrCodeSvg' => $qrCodeSvg,
-            'barcodeSvg' => $barcodeSvg,
-            'isVerified' => $isVerified,
-            'isPdf' => $isPdf,
-        ];
+        $data = array_merge($this->buildCardPayload($committee, $isPdf), ['isBulk' => false]);
 
         if ($isPdf) {
             $pdf = Pdf::loadView('cards.committee-card', $data)
@@ -362,5 +377,25 @@ class EventCommitteeController extends Controller
         }
 
         return view('cards.committee-card', $data);
+    }
+
+    private function buildCardPayload(EventCommittee $committee, bool $isPdf = false): array
+    {
+        $committeeIdFormatted = $committee->code;
+        $verifyUrl = route('home.committee.verify', ['code' => $committee->code]);
+        $isVerified = $committee->status === 'active';
+        $qrCodeColor = $isVerified ? '#09767a' : '#94a3b8';
+        $qrCodeSvg = $this->barcodeService->generateQrCodeSvg($verifyUrl, size: 160, color: $qrCodeColor);
+        $barcodeSvg = $this->barcodeService->generateCode128Svg($committee->code, height: 26, barWidth: 1.1, color: $qrCodeColor);
+
+        return [
+            'committee' => $committee,
+            'committeeIdFormatted' => $committeeIdFormatted,
+            'verifyUrl' => $verifyUrl,
+            'qrCodeSvg' => $qrCodeSvg,
+            'barcodeSvg' => $barcodeSvg,
+            'isVerified' => $isVerified,
+            'isPdf' => $isPdf,
+        ];
     }
 }

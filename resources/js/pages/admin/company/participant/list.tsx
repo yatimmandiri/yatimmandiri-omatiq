@@ -14,6 +14,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ProofModal } from '@/components/ui/proof-modal';
+import { submitBulkCardDownload } from '@/utils/bulk-card-download';
 import participants from '@/routes/admin/companies/participants';
 import { formatExportString } from '@/utils/formatCsv';
 import {
@@ -27,6 +28,7 @@ import {
     CheckCircle2,
     Clock3,
     CreditCard,
+    Download,
     ExternalLink,
     Eye,
     FileCheck2,
@@ -1097,8 +1099,8 @@ export default function ListPage() {
 
     return (
         <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
-            {/* Floating Bulk Action Bar - Khusus Admin Pusat */}
-            {selectedRows.length > 0 && isAdmin && (
+            {/* Floating Bulk Action Bar */}
+            {selectedRows.length > 0 && (isAdmin || isCabang || isKeuangan) && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 p-4 shadow-md dark:border-amber-600 dark:from-amber-950/80 dark:via-yellow-950/60 dark:to-amber-950/80">
                     <div className="flex items-center gap-3">
                         <span className="flex size-9 items-center justify-center rounded-xl bg-amber-500 font-extrabold text-white shadow-xs">
@@ -1109,29 +1111,49 @@ export default function ListPage() {
                                 {selectedRows.length} Peserta Terpilih
                             </p>
                             <p className="text-xs text-amber-800 dark:text-amber-300">
-                                Pilih aksi masal gelondongan untuk peserta yang dicentang
+                                Pilih aksi masal untuk peserta yang dicentang
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                         <Button
-                            size="sm"
-                            onClick={() => handleBulkNational('qualify')}
-                            className="gap-1.5 bg-[#17524A] font-bold text-white shadow hover:bg-[#13433c]"
-                        >
-                            <Trophy className="size-4 text-amber-400" />
-                            Loloskan ke Babak Nasional ({selectedRows.length})
-                        </Button>
-                        <Button
+                            type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => handleBulkNational('disqualify')}
-                            className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10"
+                            onClick={() =>
+                                submitBulkCardDownload(
+                                    participants.bulkCards().url,
+                                    selectedRows,
+                                    'Peserta',
+                                )
+                            }
+                            className="gap-1.5 border-[#17524A] bg-white font-bold text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:bg-zinc-900 dark:text-emerald-300"
                         >
-                            <XCircle className="size-4" />
-                            Batalkan Lolos ({selectedRows.length})
+                            <Download className="size-4" />
+                            Download ID Card ({selectedRows.length})
                         </Button>
+                        {isAdmin && (
+                            <>
+                                <Button
+                                    size="sm"
+                                    onClick={() => handleBulkNational('qualify')}
+                                    className="gap-1.5 bg-[#17524A] font-bold text-white shadow hover:bg-[#13433c]"
+                                >
+                                    <Trophy className="size-4 text-amber-400" />
+                                    Loloskan ke Babak Nasional ({selectedRows.length})
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleBulkNational('disqualify')}
+                                    className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10"
+                                >
+                                    <XCircle className="size-4" />
+                                    Batalkan Lolos ({selectedRows.length})
+                                </Button>
+                            </>
+                        )}
                         <Button
                             size="sm"
                             variant="ghost"

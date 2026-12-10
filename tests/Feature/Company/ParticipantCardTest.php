@@ -223,3 +223,145 @@ test('participant card renders correct badge pill status class based on social_s
     ['umum', 'status-umum'],
     [null, 'status-yatim'],
 ]);
+
+test('participant card renders unified sponsor banner and print fold spacing without horizontal overflow', function () {
+    $participant = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-SPONSOR01',
+        'status' => 'verified',
+    ]);
+
+    $response = $this->get(route('home.registration.card', $participant->registration_number));
+    $response->assertOk()
+        ->assertSee('assets/images/sponsor.png', false)
+        ->assertDontSee('assets/images/sponsor/', false)
+        ->assertSee('overflow-x: visible !important;', false)
+        ->assertSee('margin: 0 4mm !important;', false)
+        ->assertSee('background-color: #dcfdf6;', false)
+        ->assertSee('rgba(225, 255, 250, 0.92) 30%', false);
+});
+
+test('participant card displays competition branch (Bidang Lomba) instead of Orang Tua / Wali on both card faces', function () {
+    $quranOlimpiade = Olimpiade::factory()->create([
+        'name' => "Olimpiade Al-Qur'an",
+        'category' => "Al-Qur'an",
+        'event_year' => 2026,
+        'status' => true,
+    ]);
+
+    $participant = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $quranOlimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-BRANCH01',
+        'status' => 'verified',
+        'guardian_signature_name' => 'Nama Wali Lama',
+    ]);
+
+    $response = $this->get(route('home.registration.card', $participant->registration_number));
+    $response->assertOk()
+        ->assertSee('Bidang Lomba')
+        ->assertSee("Olimpiade Al-Qur'an")
+        ->assertDontSee('Orang Tua / Wali')
+        ->assertDontSee('Nama Wali Lama');
+
+    expect(substr_count($response->getContent(), 'Bidang Lomba'))->toBe(2)
+        ->and(substr_count($response->getContent(), e("Olimpiade Al-Qur'an")))->toBe(2);
+});
+
+test('administrator can bulk download selected participant id cards across submitted and verified while skipping rejected', function () {
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $verified = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-BULK01',
+        'branch' => 'SURABAYA',
+        'status' => 'verified',
+    ]);
+
+    $submitted = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-BULK02',
+        'branch' => 'MALANG',
+        'status' => 'submitted',
+    ]);
+
+    $rejected = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-BULK03',
+        'branch' => 'SURABAYA',
+        'status' => 'rejected',
+    ]);
+
+    $response = $this->actingAs($admin)->post(route('admin.companies.participants.bulk-cards'), [
+        'ids' => [$verified->id, $submitted->id, $rejected->id],
+    ]);
+
+    $response->assertOk()
+        ->assertSee('REG-2026-BULK01')
+        ->assertSee('REG-2026-BULK02')
+        ->assertDontSee('REG-2026-BULK03')
+        ->assertSee('Download / Simpan PDF (2)', false)
+        ->assertSee('Cetak Semua')
+        ->assertSee('page-break-after: always !important;', false)
+        ->assertSee('1 peserta berstatus Ditolak otomatis dilewati.');
+
+    expect(substr_count($response->getContent(), 'class="bulk-print-page"'))->toBe(2);
+});
+
+test('cabang user is restricted to own branch and unauthorized roles are forbidden from bulk participant card download', function () {
+    Role::firstOrCreate(['name' => 'Cabang', 'guard_name' => 'web']);
+
+    $cabang = User::factory()->create([
+        'email_verified_at' => now(),
+        'branch' => 'SURABAYA',
+    ]);
+    $cabang->assignRole('Cabang');
+
+    $otherBranch = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-OTHERBR',
+        'branch' => 'BANDUNG',
+        'status' => 'verified',
+    ]);
+
+    $ownBranch = Participant::factory()->create([
+        'student_id' => $this->student->id,
+        'olimpiade_id' => $this->olimpiade->id,
+        'event_year' => 2026,
+        'registration_number' => 'REG-2026-OWNBR',
+        'branch' => 'SURABAYA',
+        'status' => 'verified',
+    ]);
+
+    $this->actingAs($cabang)
+        ->post(route('admin.companies.participants.bulk-cards'), ['ids' => [$otherBranch->id]])
+        ->assertForbidden();
+
+    $this->actingAs($cabang)
+        ->post(route('admin.companies.participants.bulk-cards'), ['ids' => [$ownBranch->id, $otherBranch->id]])
+        ->assertOk()
+        ->assertSee('REG-2026-OWNBR')
+        ->assertDontSee('REG-2026-OTHERBR');
+
+    $teacher = User::factory()->create([
+        'email_verified_at' => now(),
+        'teacher_profile_completed_at' => now(),
+    ]);
+    $teacher->assignRole('Teacher');
+
+    $this->actingAs($teacher)
+        ->post(route('admin.companies.participants.bulk-cards'), ['ids' => [$ownBranch->id]])
+        ->assertForbidden();
+});

@@ -180,3 +180,20 @@ Breadcrumbs::for(
         ->parent('admin.companies.olimpiades.index')
         ->push('Olimpiade Data', route('admin.companies.olimpiades.data')),
 );
+
+Breadcrumbs::for(
+    'admin.companies.pickups.index',
+    fn (BreadcrumbTrail $trail) => $trail
+        ->parent('admin.dashboard')
+        ->push('Penjemputan Peserta', route('admin.companies.pickups.index')),
+);
+
+Breadcrumbs::for(
+    'admin.companies.pickups.show',
+    fn (BreadcrumbTrail $trail, $vehicle) => $trail
+        ->parent('admin.companies.pickups.index')
+        ->push(
+            is_object($vehicle) ? "{$vehicle->code} — {$vehicle->name}" : 'Detail Kendaraan',
+            route('admin.companies.pickups.show', $vehicle),
+        ),
+);

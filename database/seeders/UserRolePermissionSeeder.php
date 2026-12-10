@@ -30,6 +30,8 @@ class UserRolePermissionSeeder extends Seeder
             ['name' => 'Teacher', 'guard_name' => 'web'],
             ['name' => 'Cabang', 'guard_name' => 'web'],
             ['name' => 'Keuangan', 'guard_name' => 'web'],
+            ['name' => 'Verifikator', 'guard_name' => 'web'],
+            ['name' => 'Driver', 'guard_name' => 'web'],
         ])->each(fn ($role) => Role::firstOrCreate($role));
 
         $adminRole = Role::where('name', 'Administrators')->first();

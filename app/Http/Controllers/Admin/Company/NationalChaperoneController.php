@@ -387,6 +387,62 @@ class NationalChaperoneController extends Controller
         return $this->renderCardView($request, $chaperone);
     }
 
+    public function bulkPrintCard(Request $request)
+    {
+        $this->authorize('viewAny', NationalChaperone::class);
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:150'],
+            'ids.*' => ['integer', 'distinct', 'exists:national_chaperones,id'],
+        ]);
+
+        $user = Auth::user();
+        $isAdmin = $user && $user->hasRole('Administrators');
+
+        $chaperones = NationalChaperone::query()
+            ->with([
+                'province:id,name',
+                'regency:id,name',
+                'participants.student:id,full_name,school_name,grade,is_binaan',
+                'participants.olimpiade:id,name,category',
+            ])
+            ->whereIn('id', $validated['ids'])
+            ->orderBy('id')
+            ->get();
+
+        $authorized = $chaperones->filter(function (NationalChaperone $chaperone) use ($user, $isAdmin) {
+            if (! $user || ! $user->can('view', $chaperone)) {
+                return false;
+            }
+
+            if (! $isAdmin && $chaperone->status !== 'verified') {
+                return false;
+            }
+
+            return true;
+        })->values();
+
+        if ($authorized->isEmpty()) {
+            if ($user && $user->hasRole('Cabang') && ! $isAdmin) {
+                abort(403, 'Anda tidak memiliki akses untuk mengunduh kartu pendamping yang dipilih.');
+            }
+
+            return back()->with('error', 'Tidak ada data pendamping yang memenuhi syarat untuk diunduh.');
+        }
+
+        $bulkCards = $authorized
+            ->map(fn (NationalChaperone $chaperone) => $this->buildCardPayload($chaperone))
+            ->all();
+
+        $firstCard = $bulkCards[0];
+
+        return view('cards.chaperone-card', array_merge($firstCard, [
+            'isBulk' => true,
+            'bulkCards' => $bulkCards,
+            'isPdf' => false,
+        ]));
+    }
+
     public function publicPrintCard(Request $request, string $identifier)
     {
         $id = $identifier;
@@ -412,24 +468,8 @@ class NationalChaperoneController extends Controller
             'participants.olimpiade:id,name,category',
         ]);
 
-        $chaperoneIdFormatted = 'OFF-'.str_pad((string) $chaperone->id, 5, '0', STR_PAD_LEFT);
-        $verifyUrl = route('home.chaperone.verify', ['code' => $chaperoneIdFormatted]);
-        $isVerified = $chaperone->status === 'verified';
-        $qrCodeColor = $isVerified ? '#7a6400' : '#94a3b8';
-        $qrCodeSvg = $this->barcodeService->generateQrCodeSvg($verifyUrl, size: 160, color: $qrCodeColor);
-        $barcodeSvg = $this->barcodeService->generateCode128Svg($chaperoneIdFormatted, height: 26, barWidth: 1.1, color: $qrCodeColor);
-
         $isPdf = $request->query('format') === 'pdf';
-
-        $data = [
-            'chaperone' => $chaperone,
-            'chaperoneIdFormatted' => $chaperoneIdFormatted,
-            'verifyUrl' => $verifyUrl,
-            'qrCodeSvg' => $qrCodeSvg,
-            'barcodeSvg' => $barcodeSvg,
-            'isVerified' => $isVerified,
-            'isPdf' => $isPdf,
-        ];
+        $data = array_merge($this->buildCardPayload($chaperone, $isPdf), ['isBulk' => false]);
 
         if ($isPdf) {
             $pdf = Pdf::loadView('cards.chaperone-card', $data)
@@ -440,6 +480,26 @@ class NationalChaperoneController extends Controller
         }
 
         return view('cards.chaperone-card', $data);
+    }
+
+    private function buildCardPayload(NationalChaperone $chaperone, bool $isPdf = false): array
+    {
+        $chaperoneIdFormatted = 'OFF-'.str_pad((string) $chaperone->id, 5, '0', STR_PAD_LEFT);
+        $verifyUrl = route('home.chaperone.verify', ['code' => $chaperoneIdFormatted]);
+        $isVerified = $chaperone->status === 'verified';
+        $qrCodeColor = $isVerified ? '#7a6400' : '#94a3b8';
+        $qrCodeSvg = $this->barcodeService->generateQrCodeSvg($verifyUrl, size: 160, color: $qrCodeColor);
+        $barcodeSvg = $this->barcodeService->generateCode128Svg($chaperoneIdFormatted, height: 26, barWidth: 1.1, color: $qrCodeColor);
+
+        return [
+            'chaperone' => $chaperone,
+            'chaperoneIdFormatted' => $chaperoneIdFormatted,
+            'verifyUrl' => $verifyUrl,
+            'qrCodeSvg' => $qrCodeSvg,
+            'barcodeSvg' => $barcodeSvg,
+            'isVerified' => $isVerified,
+            'isPdf' => $isPdf,
+        ];
     }
 
     public function teacherDetail(int|string $id): JsonResponse

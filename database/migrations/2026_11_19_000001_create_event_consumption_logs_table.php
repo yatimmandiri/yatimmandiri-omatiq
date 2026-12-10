@@ -23,6 +23,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['consumable_type', 'consumable_id', 'event_date'], 'ecl_target_date_idx');
+            $table->unique(['consumable_type', 'consumable_id', 'event_date', 'session_number'], 'ecl_target_date_session_unique');
         });
     }
 

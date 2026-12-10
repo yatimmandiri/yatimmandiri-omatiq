@@ -47,20 +47,31 @@ class EventGuestController extends Controller
     {
         $this->authorize('viewAny', EventGuest::class);
 
-        $query = EventGuest::query()->with('creator:id,name');
+        $query = EventGuest::query()
+            ->with('creator:id,name')
+            ->withCount([
+                'children as registered_children_count' => fn ($q) => $q->where('status', '!=', 'declined'),
+            ]);
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status')->toString());
+        $statusFilter = $request->input('filterValue.status') ?? $request->input('status');
+        if (filled($statusFilter)) {
+            $query->where('status', (string) $statusFilter);
         }
 
-        if ($request->filled('category')) {
-            $query->where('category', $request->string('category')->toString());
+        $categoryFilter = $request->input('filterValue.category') ?? $request->input('category');
+        if (filled($categoryFilter)) {
+            if ($categoryFilter === 'non_vip') {
+                $query->whereIn('category', ['non_vip', 'non-vip', 'umum']);
+            } else {
+                $query->where('category', (string) $categoryFilter);
+            }
         }
 
-        if ($request->filled('checked_in')) {
-            if ($request->string('checked_in')->toString() === 'yes') {
+        $checkedInFilter = $request->input('filterValue.checked_in') ?? $request->input('checked_in');
+        if (filled($checkedInFilter)) {
+            if ($checkedInFilter === 'yes') {
                 $query->whereNotNull('checked_in_at');
-            } elseif ($request->string('checked_in')->toString() === 'no') {
+            } elseif ($checkedInFilter === 'no') {
                 $query->whereNull('checked_in_at');
             }
         }
@@ -187,7 +198,7 @@ class EventGuestController extends Controller
     {
         $this->authorize('view', $guest);
 
-        $url = route('home.registration.verify', ['registrationNumber' => $guest->code]);
+        $url = route('home.guest.rsvp', ['identifier' => $guest->ensureRsvpToken()]);
         $pngData = $this->barcodeService->generateQrCodePng($url, size: 500, color: '#17524A');
 
         $safeName = Str::slug($guest->name, '-');
@@ -238,7 +249,7 @@ class EventGuestController extends Controller
         }
 
         foreach ($guests as $guest) {
-            $url = route('home.registration.verify', ['registrationNumber' => $guest->code]);
+            $url = route('home.guest.rsvp', ['identifier' => $guest->ensureRsvpToken()]);
             $pngData = $this->barcodeService->generateQrCodePng($url, size: 600, color: '#17524A');
             $safeName = Str::slug($guest->name, '-');
             $imageName = "QR-RSVP-{$guest->code}-{$safeName}.png";
@@ -341,15 +352,24 @@ class EventGuestController extends Controller
 
         $guestList = [$guest];
         $pageTitle = "Undangan Resmi OMATIQ 2026 - {$guest->name}";
+        $isPdf = $request->query('format') === 'pdf';
+        $pdfDownloadUrl = route('admin.companies.guests.invitation', [
+            'guest' => $guest->id,
+            'format' => 'pdf',
+            'download' => 1,
+        ]);
 
-        if ($request->query('format') === 'pdf') {
-            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle'))
-                ->setPaper('a5', 'landscape');
+        if ($isPdf) {
+            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'))
+                ->setPaper('a4', 'portrait')
+                ->setOption('defaultFont', 'DejaVu Sans');
 
-            return $pdf->stream("Undangan-{$guest->code}.pdf");
+            $fileName = "Undangan-{$guest->code}.pdf";
+
+            return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
         }
 
-        return view('invitations.guest-invitation', compact('guestList', 'pageTitle'));
+        return view('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'));
     }
 
     public function bulkPrintInvitations(Request $request)
@@ -385,14 +405,123 @@ class EventGuestController extends Controller
 
         $count = $guestList->count();
         $pageTitle = "Undangan Cetak Massal OMATIQ 2026 ({$count} Lembar)";
+        $isPdf = $request->query('format') === 'pdf';
+        $pdfDownloadUrl = $request->fullUrlWithQuery(['format' => 'pdf', 'download' => 1]);
 
-        if ($request->query('format') === 'pdf') {
-            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle'))
-                ->setPaper('a5', 'landscape');
+        if ($isPdf) {
+            $pdf = Pdf::loadView('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'))
+                ->setPaper('a4', 'portrait')
+                ->setOption('defaultFont', 'DejaVu Sans');
 
-            return $pdf->stream("Undangan-Massal-OMATIQ-2026-({$count}).pdf");
+            $fileName = "Undangan-Massal-OMATIQ-2026-({$count}).pdf";
+
+            return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
         }
 
-        return view('invitations.guest-invitation', compact('guestList', 'pageTitle'));
+        return view('invitations.guest-invitation', compact('guestList', 'pageTitle', 'isPdf', 'pdfDownloadUrl'));
+    }
+
+    public function bulkDownloadInvitationsZip(Request $request)
+    {
+        $this->authorize('viewAny', EventGuest::class);
+
+        $request->validate([
+            'ids' => 'nullable|array|max:150',
+            'ids.*' => 'integer|distinct|exists:event_guests,id',
+            'category' => 'nullable|string|max:50',
+            'all' => 'nullable|boolean',
+        ]);
+
+        $query = EventGuest::query()->where('event_year', 2026);
+
+        if ($request->filled('category')) {
+            $category = $request->string('category')->toString();
+            if ($category === 'non_vip') {
+                $query->whereIn('category', ['non_vip', 'non-vip', 'umum']);
+            } else {
+                $query->where('category', $category);
+            }
+        }
+
+        if (! $request->boolean('all')) {
+            $ids = $request->input('ids', []);
+            if (empty($ids)) {
+                return response()->json(['message' => 'Pilih minimal satu tamu untuk mengunduh undangan ZIP.'], 422);
+            }
+            $query->whereIn('id', $ids);
+        }
+
+        $guests = $query->orderBy('code')->get();
+        if ($guests->isEmpty()) {
+            return response()->json(['message' => 'Tidak ada data tamu yang ditemukan untuk diunduh.'], 422);
+        }
+
+        if (! app()->runningUnitTests()) {
+            @set_time_limit(300);
+        }
+
+        $count = $guests->count();
+        $zipFileName = "Undangan-Tamu-OMATIQ-2026-({$count}-Tamu).zip";
+        $tempPath = storage_path('app/temp');
+        if (! is_dir($tempPath)) {
+            mkdir($tempPath, 0755, true);
+        }
+
+        $zipFullPath = $tempPath.'/'.uniqid('inv-zip-', true).'.zip';
+        $zip = new \ZipArchive;
+        if ($zip->open($zipFullPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return response()->json(['message' => 'Gagal membuat file arsip ZIP undangan.'], 500);
+        }
+
+        $assetCache = [];
+        foreach ([
+            'assets/images/bg-press-inv.png',
+            'assets/images/bg-vip-inv.png',
+            'assets/images/bg-content-inv.png',
+            'assets/images/stempel.png',
+            'assets/images/ttd.png',
+        ] as $relativePath) {
+            $fullPath = public_path($relativePath);
+            if (file_exists($fullPath)) {
+                $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION) ?: 'png');
+                $mime = $ext === 'jpg' ? 'jpeg' : $ext;
+                $assetCache[$relativePath] = 'data:image/'.$mime.';base64,'.base64_encode((string) file_get_contents($fullPath));
+            }
+        }
+
+        try {
+            foreach ($guests as $guest) {
+                $categoryLabel = match (strtolower((string) $guest->category)) {
+                    'press', 'media' => 'Press',
+                    'vip', 'vvip' => 'VIP',
+                    default => 'Undangan',
+                };
+                $safeName = Str::slug($guest->name ?: 'tamu', '-');
+                $pdfFileName = "Undangan-{$categoryLabel}-{$guest->code}-{$safeName}.pdf";
+
+                $pdf = Pdf::loadView('invitations.guest-invitation', [
+                    'guestList' => [$guest],
+                    'pageTitle' => "Undangan Resmi OMATIQ 2026 - {$guest->name}",
+                    'isPdf' => true,
+                    'pdfDownloadUrl' => null,
+                    'assetCache' => $assetCache,
+                ])
+                    ->setPaper('a4', 'portrait')
+                    ->setOption('defaultFont', 'DejaVu Sans');
+
+                $zip->addFromString($pdfFileName, $pdf->output());
+            }
+
+            $zip->close();
+        } catch (\Throwable $e) {
+            $zip->close();
+            if (file_exists($zipFullPath)) {
+                @unlink($zipFullPath);
+            }
+
+            throw $e;
+        }
+
+        return response()->download($zipFullPath, $zipFileName)->deleteFileAfterSend(true);
     }
 }

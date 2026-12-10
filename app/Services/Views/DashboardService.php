@@ -244,46 +244,11 @@ class DashboardService
         $title = $branch ? "Dashboard Cabang {$branch}" : 'Dashboard Cabang';
 
         // National Chaperone monitoring metrics for Cabang
-        $nationalBaseQuery = Participant::query()
-            ->whereHas('national', fn ($q) => $q->whereNull('deleted_at'));
-
-        if (filled($branch)) {
-            $nationalBaseQuery->where(function ($q) use ($branch) {
-                $q->where('branch', $branch)
-                    ->orWhere('branch', 'like', "%{$branch}%");
-            });
-        }
-
-        $totalNationalCount = (clone $nationalBaseQuery)->count();
-        $nationalWithChaperoneCount = (clone $nationalBaseQuery)->whereHas('nationalChaperones')->count();
-        $nationalWithoutChaperoneCount = (clone $nationalBaseQuery)->whereDoesntHave('nationalChaperones')->count();
-
-        $unaccompaniedNationalList = (clone $nationalBaseQuery)
-            ->whereDoesntHave('nationalChaperones')
-            ->with([
-                'student:id,full_name,school_name,grade,is_binaan',
-                'olimpiade:id,name,category',
-                'national:id,participant_id,status,payment_status',
-            ])
-            ->select('id', 'registration_number', 'branch', 'student_id', 'olimpiade_id', 'created_at')
-            ->orderBy('id')
-            ->get()
-            ->map(function (Participant $p) {
-                return [
-                    'id' => $p->id,
-                    'registration_number' => $p->registration_number,
-                    'name' => $p->student?->full_name ?? '-',
-                    'branch' => $p->branch ?? '-',
-                    'school_name' => $p->student?->school_name ?? '-',
-                    'grade' => $p->student?->grade ?? '-',
-                    'olimpiade_name' => $p->olimpiade?->name ?? '-',
-                    'category' => $p->olimpiade?->category ?? '-',
-                    'is_binaan' => (bool) $p->student?->is_binaan,
-                    'national_status' => $p->national?->status ?? 'unconfirmed',
-                ];
-            })
-            ->values()
-            ->all();
+        $nationalMetrics = self::buildNationalChaperoneMetrics($branch);
+        $totalNationalCount = $nationalMetrics['totalNationalCount'];
+        $nationalWithChaperoneCount = $nationalMetrics['nationalWithChaperoneCount'];
+        $nationalWithoutChaperoneCount = $nationalMetrics['nationalWithoutChaperoneCount'];
+        $unaccompaniedNationalList = $nationalMetrics['unaccompaniedNationalList'];
 
         $chaperoneQuery = NationalChaperone::query()->forBranch($branch, $userKantorId);
         $chaperoneCount = (clone $chaperoneQuery)->count();
@@ -457,40 +422,11 @@ class DashboardService
         }
 
         // National Chaperone monitoring metrics for Admin
-        $nationalBaseQuery = Participant::query()
-            ->whereHas('national', fn ($q) => $q->whereNull('deleted_at'));
-
-        $totalNationalCount = (clone $nationalBaseQuery)->count();
-        $nationalWithChaperoneCount = (clone $nationalBaseQuery)->whereHas('nationalChaperones')->count();
-        $nationalWithoutChaperoneCount = (clone $nationalBaseQuery)->whereDoesntHave('nationalChaperones')->count();
-
-        $unaccompaniedNationalList = (clone $nationalBaseQuery)
-            ->whereDoesntHave('nationalChaperones')
-            ->with([
-                'student:id,full_name,school_name,grade,is_binaan',
-                'olimpiade:id,name,category',
-                'national:id,participant_id,status,payment_status',
-            ])
-            ->select('id', 'registration_number', 'branch', 'student_id', 'olimpiade_id', 'created_at')
-            ->orderBy('branch')
-            ->orderBy('id')
-            ->get()
-            ->map(function (Participant $p) {
-                return [
-                    'id' => $p->id,
-                    'registration_number' => $p->registration_number,
-                    'name' => $p->student?->full_name ?? '-',
-                    'branch' => $p->branch ?? '-',
-                    'school_name' => $p->student?->school_name ?? '-',
-                    'grade' => $p->student?->grade ?? '-',
-                    'olimpiade_name' => $p->olimpiade?->name ?? '-',
-                    'category' => $p->olimpiade?->category ?? '-',
-                    'is_binaan' => (bool) $p->student?->is_binaan,
-                    'national_status' => $p->national?->status ?? 'unconfirmed',
-                ];
-            })
-            ->values()
-            ->all();
+        $nationalMetrics = self::buildNationalChaperoneMetrics();
+        $totalNationalCount = $nationalMetrics['totalNationalCount'];
+        $nationalWithChaperoneCount = $nationalMetrics['nationalWithChaperoneCount'];
+        $nationalWithoutChaperoneCount = $nationalMetrics['nationalWithoutChaperoneCount'];
+        $unaccompaniedNationalList = $nationalMetrics['unaccompaniedNationalList'];
 
         $chaperoneCount = NationalChaperone::count();
         $chaperonesList = NationalChaperone::query()
@@ -774,6 +710,67 @@ class DashboardService
             'data' => [
                 'pageTitle' => 'Dashboard User',
             ],
+        ];
+    }
+
+    /**
+     * Build national chaperone monitoring metrics strictly counting verified finalists for headline stats,
+     * while returning unaccompanied participants with their national_status for adjustable admin filtering.
+     */
+    private static function buildNationalChaperoneMetrics(?string $branch = null): array
+    {
+        $verifiedNationalQuery = Participant::query()
+            ->whereHas('national', fn ($q) => $q->whereNull('deleted_at')->where('status', 'verified'));
+
+        $unaccompaniedBaseQuery = Participant::query()
+            ->whereHas('national', fn ($q) => $q->whereNull('deleted_at'));
+
+        if (filled($branch)) {
+            $applyBranch = function ($q) use ($branch) {
+                $q->where('branch', $branch)
+                    ->orWhere('branch', 'like', "%{$branch}%");
+            };
+            $verifiedNationalQuery->where($applyBranch);
+            $unaccompaniedBaseQuery->where($applyBranch);
+        }
+
+        $totalNationalCount = (clone $verifiedNationalQuery)->count();
+        $nationalWithChaperoneCount = (clone $verifiedNationalQuery)->whereHas('nationalChaperones')->count();
+        $nationalWithoutChaperoneCount = (clone $verifiedNationalQuery)->whereDoesntHave('nationalChaperones')->count();
+
+        $unaccompaniedNationalList = $unaccompaniedBaseQuery
+            ->whereDoesntHave('nationalChaperones')
+            ->with([
+                'student:id,full_name,school_name,grade,is_binaan',
+                'olimpiade:id,name,category',
+                'national:id,participant_id,status,payment_status',
+            ])
+            ->select('id', 'registration_number', 'branch', 'student_id', 'olimpiade_id', 'created_at')
+            ->orderBy('branch')
+            ->orderBy('id')
+            ->get()
+            ->map(function (Participant $p) {
+                return [
+                    'id' => $p->id,
+                    'registration_number' => $p->registration_number,
+                    'name' => $p->student?->full_name ?? '-',
+                    'branch' => $p->branch ?? '-',
+                    'school_name' => $p->student?->school_name ?? '-',
+                    'grade' => $p->student?->grade ?? '-',
+                    'olimpiade_name' => $p->olimpiade?->name ?? '-',
+                    'category' => $p->olimpiade?->category ?? '-',
+                    'is_binaan' => (bool) $p->student?->is_binaan,
+                    'national_status' => $p->national?->status ?? 'unconfirmed',
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'totalNationalCount' => $totalNationalCount,
+            'nationalWithChaperoneCount' => $nationalWithChaperoneCount,
+            'nationalWithoutChaperoneCount' => $nationalWithoutChaperoneCount,
+            'unaccompaniedNationalList' => $unaccompaniedNationalList,
         ];
     }
 }

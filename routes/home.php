@@ -6,6 +6,7 @@ use App\Http\Controllers\Company\ParticipantCardController;
 use App\Http\Controllers\Home\GuestRsvpController;
 use App\Http\Controllers\Home\MainController;
 use App\Http\Controllers\Home\ParticipantRegistrationController;
+use App\Http\Controllers\Home\PickupPortalController;
 use App\Models\Core\Region\District;
 use App\Models\Core\Region\Regency;
 use Illuminate\Http\Request;
@@ -37,15 +38,22 @@ Route::get('/pendaftaran/sukses/{registrationNumber}', [ParticipantRegistrationC
 Route::get('/pendaftaran/kartu/{registrationNumber}', [ParticipantCardController::class, 'print'])->name('home.registration.card');
 Route::get('/pendamping/kartu/{identifier}', [NationalChaperoneController::class, 'publicPrintCard'])->name('home.chaperone.card');
 Route::get('/panitia/kartu/{identifier}', [EventCommitteeController::class, 'publicPrintCard'])->name('home.committee.card');
-// Universal QR Gate (Context-Aware: Tamu belum login -> RSVP, Verifikator login -> Terminal Gate)
-Route::get('/verifikasi/{registrationNumber?}', [ParticipantRegistrationController::class, 'verify'])->name('home.registration.verify');
-
 // Terminal Verifikasi & Akses Gate OMATIQ (Khusus Administrator & Verifikator)
+// Rute statis sub-path ditempatkan sebelum wildcard /verifikasi/{registrationNumber?}
 Route::middleware(['auth'])->group(function () {
     Route::get('/verifikasi/pendamping/{code?}', [ParticipantRegistrationController::class, 'verifyChaperone'])->name('home.chaperone.verify');
     Route::get('/verifikasi/panitia/{code?}', [ParticipantRegistrationController::class, 'verifyCommittee'])->name('home.committee.verify');
     Route::get('/verifikasi/tamu/{code?}', [ParticipantRegistrationController::class, 'verifyGuest'])->name('home.guest.verify');
     Route::get('/pendaftaran/verifikasi/{registrationNumber?}', [ParticipantRegistrationController::class, 'verify'])->name('home.registration.verify.alias');
+
+    // Pencatatan Check-In Resmi (POST ber-CSRF agar GET tetap read-only)
+    Route::post('/verifikasi/checkin', [ParticipantRegistrationController::class, 'checkIn'])->name('home.verification.checkin');
+
+    // Pos/Gate kustom & pengaturan urutan pos (dibagikan ke seluruh akun Verifikator, khusus Administrator)
+    Route::post('/verifikasi/custom-pos', [ParticipantRegistrationController::class, 'storeCustomCheckpoint'])->name('home.verification.custom-pos.store');
+    Route::delete('/verifikasi/custom-pos/{key}', [ParticipantRegistrationController::class, 'destroyCustomCheckpoint'])->name('home.verification.custom-pos.destroy');
+    Route::put('/verifikasi/pos-order', [ParticipantRegistrationController::class, 'reorderCheckpoints'])->name('home.verification.pos-order.update');
+    Route::post('/verifikasi/pos-order/reset', [ParticipantRegistrationController::class, 'resetCheckpointOrder'])->name('home.verification.pos-order.reset');
 
     // Operasional Konsumsi & Reset Kehadiran Tamu VIP
     Route::post('/verifikasi/consumption/redeem', [ParticipantRegistrationController::class, 'redeemConsumption'])->name('home.verification.consumption.redeem');
@@ -56,12 +64,26 @@ Route::middleware(['auth'])->group(function () {
 
     // Operasional Logistik Serah Terima Pack & Kaos (Hari 1)
     Route::post('/verifikasi/pack/handover', [ParticipantRegistrationController::class, 'handoverPack'])->name('home.verification.pack.handover');
+    Route::post('/verifikasi/pack/handover-chaperone-students', [ParticipantRegistrationController::class, 'handoverChaperoneStudents'])->name('home.verification.pack.handover-chaperone-students');
     Route::post('/verifikasi/pack/reset', [ParticipantRegistrationController::class, 'resetPack'])->name('home.verification.pack.reset');
+
+    // Portal Absensi Penjemputan & Keberangkatan Peserta (Khusus PJ Driver & Administrator)
+    Route::get('/penjemputan', [PickupPortalController::class, 'index'])->name('pickup.portal');
+    Route::post('/penjemputan/checklist', [PickupPortalController::class, 'checklist'])->name('pickup.checklist');
+    Route::post('/penjemputan/scan', [PickupPortalController::class, 'scanQr'])->name('pickup.scan');
+    Route::put('/penjemputan/vehicle-status', [PickupPortalController::class, 'updateVehicleStatus'])->name('pickup.vehicle-status');
 });
 
-// Konfirmasi Kehadiran & VIP E-Pass Tamu Undangan
-Route::get('/undangan/{identifier}/konfirmasi', [GuestRsvpController::class, 'show'])->name('home.guest.rsvp');
-Route::post('/undangan/{identifier}/konfirmasi', [GuestRsvpController::class, 'confirm'])->name('home.guest.rsvp.confirm');
+// Universal QR Gate (Context-Aware: Tamu belum login dengan rsvp_token -> RSVP, Verifikator login -> Terminal Gate)
+Route::get('/verifikasi/{registrationNumber?}', [ParticipantRegistrationController::class, 'verify'])->name('home.registration.verify');
+
+// Konfirmasi Kehadiran & VIP E-Pass Tamu Undangan (dilindungi rsvp_token acak & rate limiter)
+Route::get('/undangan/{identifier}/konfirmasi', [GuestRsvpController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('home.guest.rsvp');
+Route::post('/undangan/{identifier}/konfirmasi', [GuestRsvpController::class, 'confirm'])
+    ->middleware('throttle:15,1')
+    ->name('home.guest.rsvp.confirm');
 
 // API kecil untuk cascading dropdown wilayah (dipakai pendaftaran & biodata guru)
 Route::get('/regions/regencies', function (Request $request) {

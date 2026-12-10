@@ -121,10 +121,10 @@ class ParticipantPolicy
                 return false;
             }
 
-            // Peserta yang sudah berstatus diverifikasi (verified) di tingkat regional tidak dapat dihapus guru
-            if ($participant->status === 'verified') {
-                return false;
-            }
+            // Catatan: pendaftaran jalur guru binaan otomatis berstatus verified,
+            // jadi status verified TIDAK boleh memblokir pembatalan oleh guru
+            // pemilik. Pembatalan tetap ditolak bila peserta sudah lolos babak
+            // nasional (dicek di atas).
 
             if ($participant->mentor_id === $user->id || $participant->student?->mentor_id === $user->id) {
                 return true;

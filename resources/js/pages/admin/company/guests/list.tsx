@@ -17,6 +17,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { dashboard } from '@/routes/admin';
+import guests from '@/routes/admin/companies/guests';
 import { confirmAction, confirmDelete, showErrorAlert, showSuccessAlert } from '@/utils/sweetalert';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
@@ -29,6 +30,7 @@ import {
     Download,
     Eye,
     Filter,
+    Loader2,
     Mail,
     MapPin,
     MoreHorizontal,
@@ -77,6 +79,7 @@ export default function ListGuestsPage() {
     const [selectedRows, setSelectedRows] = useState<any[]>([]);
     const [isCheckingIn, setIsCheckingIn] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
+    const [isDownloadingInvitations, setIsDownloadingInvitations] = useState(false);
 
     const hasActiveFilter = Object.values(filterValue).some(Boolean);
 
@@ -137,57 +140,93 @@ export default function ListGuestsPage() {
         }
     };
 
-    const handleBulkDownloadQr = async () => {
-        if (selectedRows.length === 0) return;
-
-        const ids = selectedRows.map((r) => r.id);
-        setIsDownloading(true);
+    const downloadZipArchive = async (
+        url: string,
+        payload: Record<string, any>,
+        fallbackFileName: string,
+        successTitle: string,
+        successText: string,
+        setLoading: (loading: boolean) => void,
+    ) => {
+        setLoading(true);
 
         try {
-            const res = await axios.post(
-                '/admin/companies/guests/bulk-download-rsvp-qr',
-                { ids },
-                { responseType: 'blob' }
-            );
-            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const res = await axios.post(url, payload, { responseType: 'blob' });
+            const disposition = res.headers?.['content-disposition'] as string | undefined;
+            const matchedName = disposition?.match(/filename="?([^";]+)"?/i)?.[1];
+            const urlBlob = window.URL.createObjectURL(new Blob([res.data]));
             const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', `QR-RSVP-Tamu-VIP-${ids.length}-Data.zip`);
+            link.href = urlBlob;
+            link.setAttribute('download', matchedName || fallbackFileName);
             document.body.appendChild(link);
             link.click();
             link.remove();
-            window.URL.revokeObjectURL(url);
-            showSuccessAlert('Unduh Berhasil!', `Berhasil mengunduh ${ids.length} QR Code konfirmasi dalam file ZIP.`);
+            window.URL.revokeObjectURL(urlBlob);
+            showSuccessAlert(successTitle, successText);
         } catch (err: any) {
-            showErrorAlert('Gagal Mengunduh', 'Terjadi kesalahan saat membuat file ZIP.');
+            showErrorAlert('Gagal Mengunduh', err.response?.data?.message || 'Terjadi kesalahan saat membuat file ZIP.');
         } finally {
-            setIsDownloading(false);
+            setLoading(false);
         }
     };
 
-    const handleDownloadAllQr = async () => {
-        setIsDownloading(true);
-
-        try {
-            const res = await axios.post(
-                '/admin/companies/guests/bulk-download-rsvp-qr',
-                { all: true },
-                { responseType: 'blob' }
-            );
-            const url = window.URL.createObjectURL(new Blob([res.data]));
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', 'QR-RSVP-Semua-Tamu-VIP-OMATIQ.zip');
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(url);
-            showSuccessAlert('Unduh Berhasil!', 'Berhasil mengunduh seluruh QR Code konfirmasi tamu dalam file ZIP.');
-        } catch (err: any) {
-            showErrorAlert('Gagal Mengunduh', 'Terjadi kesalahan saat membuat file ZIP.');
-        } finally {
-            setIsDownloading(false);
+    const handleBulkDownloadQr = async () => {
+        if (selectedRows.length === 0) {
+            return;
         }
+
+        const ids = selectedRows.map((r) => r.id);
+
+        await downloadZipArchive(
+            '/admin/companies/guests/bulk-download-rsvp-qr',
+            { ids },
+            `QR-RSVP-Tamu-VIP-${ids.length}-Data.zip`,
+            'Unduh Berhasil!',
+            `Berhasil mengunduh ${ids.length} QR Code konfirmasi dalam file ZIP.`,
+            setIsDownloading,
+        );
+    };
+
+    const handleDownloadAllQr = async () => {
+        await downloadZipArchive(
+            '/admin/companies/guests/bulk-download-rsvp-qr',
+            { all: true },
+            'QR-RSVP-Semua-Tamu-VIP-OMATIQ.zip',
+            'Unduh Berhasil!',
+            'Berhasil mengunduh seluruh QR Code konfirmasi tamu dalam file ZIP.',
+            setIsDownloading,
+        );
+    };
+
+    const handleBulkDownloadInvitationsZip = async () => {
+        if (selectedRows.length === 0) {
+            return;
+        }
+
+        const ids = selectedRows.map((r) => r.id);
+
+        await downloadZipArchive(
+            guests.bulkDownloadInvitations().url,
+            { ids },
+            `Undangan-Tamu-OMATIQ-2026-(${ids.length}-Tamu).zip`,
+            'Unduh ZIP Berhasil!',
+            `Berhasil mengunduh ${ids.length} file PDF undangan terpisah dalam arsip ZIP.`,
+            setIsDownloadingInvitations,
+        );
+    };
+
+    const handleDownloadAllInvitationsZip = async () => {
+        await downloadZipArchive(
+            guests.bulkDownloadInvitations().url,
+            {
+                all: true,
+                ...(filterValue.category ? { category: filterValue.category } : {}),
+            },
+            'Undangan-Tamu-OMATIQ-2026.zip',
+            'Unduh ZIP Berhasil!',
+            'Berhasil mengunduh seluruh file PDF undangan tamu secara terpisah dalam arsip ZIP.',
+            setIsDownloadingInvitations,
+        );
     };
 
     const handleCopyRsvp = (guest: any) => {
@@ -318,6 +357,11 @@ export default function ListGuestsPage() {
                             <div className="text-[11px] text-slate-500 truncate">
                                 {g.institution || g.phone || 'Tamu Kehormatan'}
                             </div>
+                            {['press', 'media'].includes(g.category?.toLowerCase()) && !g.parent_guest_id && (
+                                <span className="mt-0.5 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+                                    Induk Lembaga &bull; Kuota {g.registered_children_count ?? 0}/{g.seat_count ?? 1}
+                                </span>
+                            )}
                         </div>
                     </div>
                 );
@@ -397,6 +441,14 @@ export default function ListGuestsPage() {
                     );
                 }
 
+                if (['press', 'media'].includes(g.category?.toLowerCase()) && !g.parent_guest_id && g.status !== 'declined') {
+                    return (
+                        <Badge variant="outline" className="border-sky-300 text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/30 text-[10px] font-bold">
+                            Induk Kuota ({g.registered_children_count ?? 0}/{g.seat_count ?? 1} Terdaftar)
+                        </Badge>
+                    );
+                }
+
                 return (
                     <Badge variant="outline" className="border-slate-200 text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/40 text-[10px]">
                         Belum Hadir
@@ -424,6 +476,20 @@ export default function ListGuestsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleDownloadAllInvitationsZip}
+                            disabled={isDownloadingInvitations}
+                            className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold shadow-sm"
+                        >
+                            {isDownloadingInvitations ? (
+                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                            ) : (
+                                <Download className="mr-1.5 h-4 w-4" />
+                            )}
+                            Download Semua Undangan (ZIP)
+                        </Button>
                         <Button
                             type="button"
                             variant="outline"
@@ -522,12 +588,13 @@ export default function ListGuestsPage() {
                         {/* Category Filter */}
                         <div className="w-40">
                             <SelectComponent
-                                options={[
+                                data={[
                                     { value: 'vip', label: 'Tamu VIP' },
+                                    { value: 'press', label: 'Press / Media' },
                                     { value: 'non_vip', label: 'Tamu Non-VIP' },
                                 ]}
-                                value={filterValue.category || ''}
-                                onValueChange={(val: string) => setFilterValue((prev) => ({ ...prev, category: val }))}
+                                dataSelected={filterValue.category || ''}
+                                handleOnChange={(val: string) => setFilterValue((prev) => ({ ...prev, category: val }))}
                                 placeholder="Semua Kategori"
                             />
                         </div>
@@ -535,12 +602,12 @@ export default function ListGuestsPage() {
                         {/* Presence Filter */}
                         <div className="w-36">
                             <SelectComponent
-                                options={[
+                                data={[
                                     { value: 'yes', label: 'Sudah Hadir' },
                                     { value: 'no', label: 'Belum Hadir' },
                                 ]}
-                                value={filterValue.checked_in || ''}
-                                onValueChange={(val: string) => setFilterValue((prev) => ({ ...prev, checked_in: val }))}
+                                dataSelected={filterValue.checked_in || ''}
+                                handleOnChange={(val: string) => setFilterValue((prev) => ({ ...prev, checked_in: val }))}
                                 placeholder="Kehadiran"
                             />
                         </div>
@@ -548,14 +615,14 @@ export default function ListGuestsPage() {
                         {/* Status Filter */}
                         <div className="w-40">
                             <SelectComponent
-                                options={[
+                                data={[
                                     { value: 'confirmed', label: 'Terkonfirmasi' },
                                     { value: 'attended', label: 'Sudah Masuk' },
                                     { value: 'invited', label: 'Terkirim' },
                                     { value: 'declined', label: 'Berhalangan' },
                                 ]}
-                                value={filterValue.status || ''}
-                                onValueChange={(val: string) => setFilterValue((prev) => ({ ...prev, status: val }))}
+                                dataSelected={filterValue.status || ''}
+                                handleOnChange={(val: string) => setFilterValue((prev) => ({ ...prev, status: val }))}
                                 placeholder="Status RSVP"
                             />
                         </div>
@@ -577,6 +644,20 @@ export default function ListGuestsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                         {selectedRows.length > 0 && (
                             <>
+                                <Button
+                                    type="button"
+                                    onClick={handleBulkDownloadInvitationsZip}
+                                    disabled={isDownloadingInvitations}
+                                    variant="outline"
+                                    className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold text-xs"
+                                >
+                                    {isDownloadingInvitations ? (
+                                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                                    )}
+                                    Download Undangan ZIP ({selectedRows.length})
+                                </Button>
                                 <Button
                                     type="button"
                                     onClick={() => {
