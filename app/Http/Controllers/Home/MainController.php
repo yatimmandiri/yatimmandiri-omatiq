@@ -398,12 +398,15 @@ class MainController extends Controller
     {
         return [
             'registration' => 'Registrasi',
+            'data_verification' => 'Verifikasi Data',
             'technical_meeting' => 'Technical Meeting',
             'preliminary' => 'Babak Penyisihan',
             'knockout' => 'Fase Knockout',
             'semifinal' => 'Semifinal',
             'final' => 'Final Nasional',
             'announcement' => 'Pengumuman',
+            'departure' => 'Keberangkatan',
+            'edutour' => 'Edutour',
         ][$phase] ?? str($phase)->headline()->toString();
     }
 }

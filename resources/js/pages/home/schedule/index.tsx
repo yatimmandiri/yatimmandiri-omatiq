@@ -6,9 +6,12 @@ import type { OlimpiadeSchedule } from '@/components/marketing/site-data';
 import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
+    Bus,
     CalendarDays,
     CheckCircle2,
+    ClipboardCheck,
     Clock3,
+    Compass,
     Flag,
     MapPin,
     Medal,
@@ -37,12 +40,15 @@ const phaseTone: Record<
     { bg: string; text: string; icon: LucideIcon }
 > = {
     registration: { bg: '#E7F0ED', text: '#17524A', icon: CalendarDays },
+    data_verification: { bg: '#E7F0ED', text: '#12885B', icon: ClipboardCheck },
     technical_meeting: { bg: '#FBF4DC', text: '#17524A', icon: Clock3 },
     preliminary: { bg: '#FBF4DC', text: '#9C7A0A', icon: CheckCircle2 },
     knockout: { bg: '#ECFDF5', text: '#12885B', icon: Flag },
     semifinal: { bg: '#F3E8FF', text: '#8B5CF6', icon: Medal },
     final: { bg: '#FBF4DC', text: '#17524A', icon: Trophy },
     announcement: { bg: '#E7F0ED', text: '#17524A', icon: Sparkles },
+    departure: { bg: '#E7F0ED', text: '#17524A', icon: Bus },
+    edutour: { bg: '#ECFDF5', text: '#12885B', icon: Compass },
 };
 
 const defaultSchedules: ScheduleItem[] = [
