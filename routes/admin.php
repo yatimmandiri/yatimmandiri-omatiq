@@ -125,11 +125,17 @@ Route::prefix('admin')->as('admin.')->middleware(['auth', 'verified', 'auth.admi
         Route::post('national-monitoring/{nationalParticipant}/reset-pack', [NationalMonitoringController::class, 'resetPack'])->name('national-monitoring.reset-pack');
 
         Route::get('pickups/data', [PickupController::class, 'getData'])->name('pickups.data');
+        Route::get('pickups/sessions/data', [PickupController::class, 'sessionsData'])->name('pickups.sessions.data');
+        Route::get('pickups/sessions/{pickupSession}', [PickupController::class, 'showSession'])->name('pickups.sessions.show');
+        Route::post('pickups/sessions/{pickupSession}/complete', [PickupController::class, 'completeSession'])->name('pickups.sessions.complete');
+        Route::post('pickups/sessions/{pickupSession}/reopen', [PickupController::class, 'reopenSession'])->name('pickups.sessions.reopen');
+        Route::post('pickups/sessions/{pickupSession}/bulk-undo', [PickupController::class, 'bulkUndoSession'])->name('pickups.sessions.bulk-undo');
         Route::get('pickups/eligible-passengers', [PickupController::class, 'eligiblePassengers'])->name('pickups.eligible');
         Route::post('pickups/drivers', [PickupController::class, 'storeDriver'])->name('pickups.drivers.store');
         Route::post('pickups/manifests/{pickupManifest}/transfer', [PickupController::class, 'transferPassenger'])->name('pickups.manifests.transfer');
         Route::put('pickups/manifests/{pickupManifest}/status', [PickupController::class, 'updatePassengerStatus'])->name('pickups.manifests.status');
         Route::delete('pickups/manifests/{pickupManifest}', [PickupController::class, 'removePassenger'])->name('pickups.manifests.destroy');
+        Route::post('pickups/{pickupVehicle}/manifests/bulk-undo', [PickupController::class, 'bulkUndoManifests'])->name('pickups.manifests.bulk-undo');
         Route::post('pickups/{pickupVehicle}/passengers', [PickupController::class, 'assignPassengers'])->name('pickups.passengers.store');
         Route::get('pickups', [PickupController::class, 'index'])->name('pickups.index');
         Route::post('pickups', [PickupController::class, 'store'])->name('pickups.store');

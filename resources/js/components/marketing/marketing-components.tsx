@@ -713,7 +713,7 @@ export const ContactForm = () => {
         >
             <div className="grid gap-4 md:grid-cols-2">
                 <FormField
-                    label="Name"
+                    label="Nama"
                     name="name"
                     placeholder="Nama lengkap"
                 />
@@ -726,20 +726,18 @@ export const ContactForm = () => {
             </div>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <FormField
-                    label="Phone"
+                    label="Nomor WhatsApp"
                     name="phone"
                     placeholder="Nomor WhatsApp"
                 />
                 <FormField
-                    label="Topic"
+                    label="Topik"
                     name="topic"
                     placeholder="Kolaborasi / Olimpiade"
                 />
             </div>
             <label className="mt-4 block">
-                <span className="text-sm font-black text-[#1E293B]">
-                    Message
-                </span>
+                <span className="text-sm font-black text-[#1E293B]">Pesan</span>
                 <textarea
                     name="message"
                     required
@@ -758,7 +756,7 @@ export const ContactForm = () => {
                 ) : (
                     <Send className="h-4 w-4" />
                 )}
-                Send Message
+                {submitting ? 'Mengirim...' : 'Kirim Pesan'}
             </button>
         </form>
     );
@@ -836,14 +834,14 @@ export const ContactInfoGrid = () => {
         () => [
             {
                 icon: MapPin,
-                label: 'Address',
+                label: 'Alamat',
                 value:
                     settings.address ||
                     'Jalan Raya Jambangan 70, Surabaya, Jawa Timur, Indonesia',
             },
             {
                 icon: Phone,
-                label: 'Phone / WhatsApp',
+                label: 'Telepon / WhatsApp',
                 value: settings.phone || '(031) 8283 488',
             },
             {
@@ -853,8 +851,8 @@ export const ContactInfoGrid = () => {
             },
             {
                 icon: MessageCircle,
-                label: 'Community',
-                value: 'Open for collaboration',
+                label: 'Kolaborasi',
+                value: 'Terbuka untuk kolaborasi',
             },
         ],
         [settings.address, settings.email, settings.phone],

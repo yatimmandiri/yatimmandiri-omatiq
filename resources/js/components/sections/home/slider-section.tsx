@@ -1,3 +1,8 @@
+import {
+    formatStatNumber,
+    getHeroStats,
+} from '@/components/marketing/hero-stats';
+import type { HeroStats } from '@/components/marketing/hero-stats';
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowRight, PlayCircle, X } from 'lucide-react';
 import type { PointerEvent } from 'react';
@@ -10,17 +15,6 @@ type SliderItem = {
     url?: string | null;
     video_url?: string | null;
     badge?: string;
-};
-
-type HeroStats = {
-    season?: number;
-    seasonParticipants?: number;
-    activeOlimpiade?: number;
-    learningSanggars?: number;
-    binaanYears?: number;
-    binaanTotal?: number;
-    participantYears?: number;
-    participantTotal?: number;
 };
 
 const fallbackSliders: SliderItem[] = [
@@ -265,39 +259,6 @@ const SliderItemSection = ({
             </div>
         </div>
     );
-};
-
-const getHeroStats = (stats: HeroStats = {}) => {
-    const season = stats.season ?? new Date().getFullYear();
-    const binaanYears = stats.binaanYears ?? 10;
-    const participantYears = stats.participantYears ?? 11;
-
-    return [
-        {
-            label: `Peserta OMATIQ ${season}`,
-            value: stats.seasonParticipants ?? 0,
-        },
-        { label: 'Cabang Olimpiade', value: stats.activeOlimpiade ?? 0 },
-        { label: 'Sanggar Belajar', value: stats.learningSanggars ?? 0 },
-        {
-            label: `Binaan ${binaanYears} Tahun`,
-            value: stats.binaanTotal ?? 50000,
-        },
-        {
-            label: `Peserta ${participantYears} Tahun`,
-            value: stats.participantTotal ?? 35000,
-        },
-    ];
-};
-
-const formatStatNumber = (value: number) => {
-    if (value >= 1000) {
-        const formatted = value / 1000;
-
-        return `${Number.isInteger(formatted) ? formatted : formatted.toFixed(1)}K+`;
-    }
-
-    return value > 0 ? value.toLocaleString('id-ID') : '0';
 };
 
 const getStorageImage = (path: string | null | undefined, fallback: string) => {

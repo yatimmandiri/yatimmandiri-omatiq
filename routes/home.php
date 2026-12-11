@@ -71,6 +71,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Portal Absensi Penjemputan & Keberangkatan Peserta (Khusus PJ Driver & Administrator)
     Route::get('/penjemputan', [PickupPortalController::class, 'index'])->name('pickup.portal');
+    Route::post('/penjemputan/sessions/start', [PickupPortalController::class, 'startSession'])->name('pickup.sessions.start');
+    Route::post('/penjemputan/sessions/{pickupSession}/complete', [PickupPortalController::class, 'completeSession'])->name('pickup.sessions.complete');
     Route::post('/penjemputan/checklist', [PickupPortalController::class, 'checklist'])->name('pickup.checklist');
     Route::post('/penjemputan/scan', [PickupPortalController::class, 'scanQr'])->name('pickup.scan');
     Route::put('/penjemputan/vehicle-status', [PickupPortalController::class, 'updateVehicleStatus'])->name('pickup.vehicle-status');

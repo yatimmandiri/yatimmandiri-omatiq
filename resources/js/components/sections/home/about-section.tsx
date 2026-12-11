@@ -2,17 +2,13 @@ import {
     FeatureIcon,
     SectionHeader,
 } from '@/components/marketing/marketing-components';
+import { omatiqMottos } from '@/components/marketing/omatiq-mottos';
 import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
     BookOpenCheck,
     Calculator,
-    Crown,
-    GraduationCap,
-    HandHeart,
-    Lightbulb,
     Medal,
-    PartyPopper,
     Sparkles,
     Trophy,
 } from 'lucide-react';
@@ -23,39 +19,6 @@ type AboutStats = {
     scale?: string;
     season?: string;
 };
-
-const mottos = [
-    {
-        icon: HandHeart,
-        color: 'orange' as const,
-        title: 'Melayani',
-        text: 'Pelayanan terbaik untuk adik-adik yatim & dhuafa: makanan bergizi, kamar nyaman, dan kendaraan yang aman.',
-    },
-    {
-        icon: PartyPopper,
-        color: 'mint' as const,
-        title: 'Membahagiakan',
-        text: 'Hiburan terbaik yang tetap edukatif, agar mereka pulang membawa memori indah dari panggung nasional.',
-    },
-    {
-        icon: Crown,
-        color: 'blue' as const,
-        title: 'Memuliakan',
-        text: 'Mereka datang dari penjuru negeri membawa nama keluarga dan daerah. Kami menjamu dengan penuh hormat.',
-    },
-    {
-        icon: GraduationCap,
-        color: 'purple' as const,
-        title: 'Mengedukasi',
-        text: 'Edutour dan kegiatan bernilai edukasi tinggi, supaya wawasan baru ikut pulang bersama mereka.',
-    },
-    {
-        icon: Lightbulb,
-        color: 'orange' as const,
-        title: 'Menginspirasi',
-        text: 'Kisah tokoh, seniman, dan sahabat inspiratif untuk memicu semangat belajar yang lebih besar.',
-    },
-];
 
 export const AboutSection = ({ stats }: { stats?: AboutStats }) => {
     const pageProps = usePage<any>().props;
@@ -221,7 +184,7 @@ export const AboutSection = ({ stats }: { stats?: AboutStats }) => {
                         description="Melayani, membahagiakan, memuliakan, mengedukasi, dan menginspirasi — komitmen yang menjiwai setiap rangkaian OMATIQ."
                     />
                     <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                        {mottos.map((item, index) => (
+                        {omatiqMottos.map((item, index) => (
                             <article
                                 key={item.title}
                                 className="group relative overflow-hidden rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 transition duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-[#17524A]/10"

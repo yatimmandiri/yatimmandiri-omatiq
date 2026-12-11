@@ -49,25 +49,7 @@ class MainController extends Controller
                     ->filter(fn (array $item) => ! empty($item['src']))
                     ->values()
                 : [],
-            'heroStats' => Cache::remember('home:hero_stats:v2', 300, function () {
-                $season = (int) (Olimpiade::query()->max('event_year') ?: date('Y'));
-                $milestones = config('omatiq.milestones', []);
-
-                return [
-                    'season' => $season,
-                    'seasonParticipants' => Participant::query()->where('event_year', $season)->count(),
-                    'activeOlimpiade' => Olimpiade::query()->active()->count(),
-                    'learningSanggars' => Participant::query()
-                        ->whereNotNull('penyaluran_sanggar_name')
-                        ->where('penyaluran_sanggar_name', '!=', '')
-                        ->distinct('penyaluran_sanggar_name')
-                        ->count('penyaluran_sanggar_name'),
-                    'binaanYears' => (int) ($milestones['binaan_years'] ?? 10),
-                    'binaanTotal' => (int) ($milestones['binaan_total'] ?? 50000),
-                    'participantYears' => (int) ($milestones['participant_years'] ?? 11),
-                    'participantTotal' => (int) ($milestones['participant_total'] ?? 35000),
-                ];
-            }),
+            'heroStats' => $this->heroStats(),
             'aboutStats' => Cache::remember('home:about_stats', 300, fn () => [
                 'provinces' => DB::table('students')
                     ->join('regencies', 'students.regency_id', '=', 'regencies.id')
@@ -92,6 +74,7 @@ class MainController extends Controller
     {
         $data = [
             'pageTitle' => 'About Us',
+            'heroStats' => $this->heroStats(),
             'meta' => [
                 'title' => 'About Us',
                 'description' => 'Learn more about our company and mission.',
@@ -100,6 +83,32 @@ class MainController extends Controller
         ];
 
         return Inertia::render('home/about/index', $data);
+    }
+
+    /**
+     * Angka capaian OMATIQ untuk hero beranda dan halaman About.
+     */
+    private function heroStats(): array
+    {
+        return Cache::remember('home:hero_stats:v2', 300, function () {
+            $season = (int) (Olimpiade::query()->max('event_year') ?: date('Y'));
+            $milestones = config('omatiq.milestones', []);
+
+            return [
+                'season' => $season,
+                'seasonParticipants' => Participant::query()->where('event_year', $season)->count(),
+                'activeOlimpiade' => Olimpiade::query()->active()->count(),
+                'learningSanggars' => Participant::query()
+                    ->whereNotNull('penyaluran_sanggar_name')
+                    ->where('penyaluran_sanggar_name', '!=', '')
+                    ->distinct('penyaluran_sanggar_name')
+                    ->count('penyaluran_sanggar_name'),
+                'binaanYears' => (int) ($milestones['binaan_years'] ?? 10),
+                'binaanTotal' => (int) ($milestones['binaan_total'] ?? 50000),
+                'participantYears' => (int) ($milestones['participant_years'] ?? 11),
+                'participantTotal' => (int) ($milestones['participant_total'] ?? 35000),
+            ];
+        });
     }
 
     public function milestone()

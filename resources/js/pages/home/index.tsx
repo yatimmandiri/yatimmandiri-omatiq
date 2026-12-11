@@ -74,6 +74,8 @@ export default function HomePage() {
 
             <AboutSection />
 
+            <PartnerSection data={sponsors} />
+
             <CTASection
                 title="Daftarkan anak untuk tampil di panggung OMATIQ"
                 description="Ajak anak mengikuti olimpiade nasional yang mengasah kemampuan Al-Qur'an, Matematika, keberanian, dan semangat berprestasi sejak dini."
@@ -123,7 +125,6 @@ export default function HomePage() {
 
             {reviews.length > 0 && <ReviewSection data={reviews} />}
 
-            <PartnerSection data={sponsors} />
         </>
     );
 }

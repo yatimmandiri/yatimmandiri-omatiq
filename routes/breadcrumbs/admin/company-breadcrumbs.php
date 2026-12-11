@@ -198,3 +198,13 @@ Breadcrumbs::for(
             route('admin.companies.pickups.show', $vehicle),
         ),
 );
+
+Breadcrumbs::for(
+    'admin.companies.pickups.sessions.show',
+    fn (BreadcrumbTrail $trail, $session) => $trail
+        ->parent('admin.companies.pickups.index')
+        ->push(
+            is_object($session) ? "Sesi #{$session->session_number} ({$session->route_label})" : 'Detail Sesi',
+            route('admin.companies.pickups.sessions.show', $session),
+        ),
+);

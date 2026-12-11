@@ -3,8 +3,106 @@ import {
     ContactInfoGrid,
     SectionHeader,
 } from '@/components/marketing/marketing-components';
-import { ChevronDown, MapPin } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
+import {
+    ChevronDown,
+    ExternalLink,
+    Mail,
+    Navigation,
+    Phone,
+} from 'lucide-react';
+
+const DEFAULT_ADDRESS =
+    'Jalan Raya Jambangan 70, Surabaya, Jawa Timur, Indonesia';
+
+const OfficeMap = ({
+    address,
+    phone,
+    email,
+}: {
+    address: string;
+    phone?: string | null;
+    email?: string | null;
+}) => {
+    const query = encodeURIComponent(address);
+    const embedUrl = `https://www.google.com/maps?q=${query}&z=16&hl=id&output=embed`;
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${query}`;
+    const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${query}`;
+
+    return (
+        <div className="rounded-[28px] bg-gradient-to-br from-[#17524A] to-[#0F4038] p-2.5 shadow-2xl shadow-[#17524A]/20">
+            <div className="overflow-hidden rounded-[22px] bg-white">
+                <div className="relative">
+                    <iframe
+                        src={embedUrl}
+                        title={`Peta lokasi kantor OMATIQ di ${address}`}
+                        loading="lazy"
+                        allowFullScreen
+                        referrerPolicy="no-referrer-when-downgrade"
+                        className="h-[320px] w-full border-0 sm:h-[400px] lg:h-[460px]"
+                    />
+                </div>
+
+                <div className="space-y-4 border-t border-[#17524A]/10 p-5 sm:p-6">
+                    <div>
+                        <p className="text-[11px] font-black tracking-wide text-[#64748B] uppercase">
+                            Alamat kantor
+                        </p>
+                        <p className="mt-1 leading-7 font-black text-[#1E293B]">
+                            {address}
+                        </p>
+                        <p className="mt-1 text-sm leading-7 text-[#64748B]">
+                            Terbuka untuk kolaborasi olimpiade, kemitraan
+                            komunitas, dan program pendidikan.
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                        {phone && (
+                            <a
+                                href={`tel:${phone.replace(/\s+/g, '')}`}
+                                className="inline-flex items-center gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-sm font-bold text-[#1E293B] ring-1 ring-slate-100 transition hover:bg-white hover:ring-[#17524A]/20"
+                            >
+                                <Phone className="h-4 w-4 text-[#17524A]" />
+                                {phone}
+                            </a>
+                        )}
+                        {email && (
+                            <a
+                                href={`mailto:${email}`}
+                                className="inline-flex items-center gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-sm font-bold text-[#1E293B] ring-1 ring-slate-100 transition hover:bg-white hover:ring-[#17524A]/20"
+                            >
+                                <Mail className="h-4 w-4 text-[#17524A]" />
+                                {email}
+                            </a>
+                        )}
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <a
+                            href={mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#17524A] px-4 py-3 text-sm font-black text-white shadow-lg shadow-[#17524A]/20 transition hover:-translate-y-0.5"
+                        >
+                            Buka di Google Maps
+                            <ExternalLink className="h-4 w-4" />
+                        </a>
+                        <a
+                            href={directionsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#17524A]/15 bg-white px-4 py-3 text-sm font-black text-[#17524A] transition hover:-translate-y-0.5 hover:bg-[#17524A]/5"
+                        >
+                            Petunjuk arah
+                            <Navigation className="h-4 w-4" />
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 const fallbackFaqs = [
     [
@@ -26,8 +124,13 @@ const fallbackFaqs = [
 ];
 
 export default function ContactPage() {
-    const { faqs } = usePage<{
+    const { faqs, settings } = usePage<{
         faqs?: { id: number; question: string; answer: string }[];
+        settings?: {
+            address?: string | null;
+            phone?: string | null;
+            email?: string | null;
+        };
     }>().props;
     const faqItems =
         faqs ??
@@ -70,29 +173,11 @@ export default function ContactPage() {
                             <ContactForm />
                         </div>
                     </div>
-                    <div className="overflow-hidden rounded-[28px] bg-[#17524A] p-3 shadow-2xl shadow-[#17524A]/15 sm:p-5">
-                        <div className="relative flex min-h-96 items-center justify-center overflow-hidden rounded-3xl bg-[#F8FAFC] lg:h-full lg:min-h-[520px]">
-                            <img
-                                src="https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&w=1000&q=80"
-                                alt="City map and location"
-                                className="absolute inset-0 h-full w-full object-cover opacity-70"
-                            />
-                            <div className="relative mx-4 max-w-sm rounded-3xl bg-white p-5 text-center shadow-xl sm:p-6">
-                                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#17524A] text-white">
-                                    <MapPin className="h-8 w-8" />
-                                </div>
-                                <h2 className="mt-5 text-2xl font-black text-[#1E293B]">
-                                    Kantor OMATIQ
-                                </h2>
-                                <p className="mt-3 text-sm leading-7 text-[#64748B]">
-                                    Jalan Raya Jambangan 70, Surabaya, Jawa
-                                    Timur, Indonesia. Terbuka untuk kolaborasi
-                                    olimpiade, kemitraan komunitas, dan program
-                                    pendidikan.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+                    <OfficeMap
+                        address={settings?.address || DEFAULT_ADDRESS}
+                        phone={settings?.phone}
+                        email={settings?.email}
+                    />
                 </div>
             </section>
 

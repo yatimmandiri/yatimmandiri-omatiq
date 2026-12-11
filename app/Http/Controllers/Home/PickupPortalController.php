@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Home;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company\PickupManifest;
+use App\Models\Company\PickupSession;
 use App\Models\Company\PickupVehicle;
 use App\Models\Core\User;
 use App\Services\Company\PickupService;
@@ -57,17 +58,95 @@ class PickupPortalController extends Controller
             ->values()
             ->all();
 
+        $recentSessions = $activeVehicle
+            ? $activeVehicle->sessions()
+                ->with([
+                    'vehicle:id,code,name,pj_user_id',
+                    'vehicle.pjUser:id,name,phone',
+                    'starter:id,name',
+                    'completer:id,name',
+                ])
+                ->orderByDesc('session_date')
+                ->orderByDesc('session_number')
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get()
+                ->map(fn (PickupSession $s) => $pickupService->formatSessionSummary($s))
+                ->values()
+                ->all()
+            : [];
+
         return Inertia::render('home/pickup/index', [
             'eventYear' => $eventYear,
             'isAdministrator' => $isAdministrator,
             'vehicles' => $vehicles->map(fn (PickupVehicle $v) => $pickupService->buildVehicleSummary($v))->values()->all(),
             'activeVehicle' => $activeVehicle ? $pickupService->buildVehicleSummary($activeVehicle) : null,
             'manifests' => $formattedManifests,
+            'recentSessions' => $recentSessions,
             'branches' => $branches,
             'statusOptions' => PickupVehicle::STATUS_LABELS,
             'manifestStatusOptions' => PickupManifest::STATUS_LABELS,
             'scanResult' => $request->session()->get('pickup_scan_result'),
         ]);
+    }
+
+    public function startSession(Request $request, PickupService $pickupService): RedirectResponse
+    {
+        $user = $this->ensurePortalUser($request);
+
+        $validated = $request->validate([
+            'vehicle_id' => ['required', 'integer', 'exists:pickup_vehicles,id'],
+            'route_label' => ['required', 'string', 'max:160'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $vehicle = PickupVehicle::query()->findOrFail((int) $validated['vehicle_id']);
+        $this->ensureCanAccessVehicle($user, $vehicle);
+
+        try {
+            $session = $pickupService->startSession(
+                $vehicle,
+                $validated['route_label'],
+                $user->id,
+                $validated['notes'] ?? null
+            );
+        } catch (\InvalidArgumentException $e) {
+            return redirect()
+                ->route('pickup.portal', ['vehicle' => $vehicle->id])
+                ->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('pickup.portal', ['vehicle' => $vehicle->id])
+            ->with('success', "Sesi #{$session->session_number} ({$session->route_label}) dimulai. Semua penumpang dimulai dari status Belum Dijemput.");
+    }
+
+    public function completeSession(Request $request, PickupSession $pickupSession, PickupService $pickupService): RedirectResponse
+    {
+        $user = $this->ensurePortalUser($request);
+
+        $vehicle = $pickupSession->vehicle;
+        abort_unless($vehicle !== null, 404);
+        $this->ensureCanAccessVehicle($user, $vehicle);
+
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $completed = $pickupService->completeSession(
+            $pickupSession,
+            $user->id,
+            $validated['notes'] ?? null
+        );
+
+        $pct = (int) round($completed->completion_rate);
+        $statusText = $completed->isComplete100()
+            ? '100% Tuntas'
+            : "{$pct}% ({$completed->pending_count} Belum Dijemput)";
+
+        return redirect()
+            ->route('pickup.portal', ['vehicle' => $vehicle->id])
+            ->with('success', "Sesi #{$completed->session_number} ({$completed->route_label}) selesai & dikunci — {$statusText}.");
     }
 
     public function checklist(Request $request, PickupService $pickupService): RedirectResponse
@@ -85,13 +164,19 @@ class PickupPortalController extends Controller
         $vehicle = PickupVehicle::query()->findOrFail((int) $validated['vehicle_id']);
         $this->ensureCanAccessVehicle($user, $vehicle);
 
-        $result = $pickupService->updateManifestStatuses(
-            $vehicle,
-            $validated['manifest_ids'],
-            $validated['status'],
-            $user->id,
-            $validated['notes'] ?? null
-        );
+        try {
+            $result = $pickupService->updateManifestStatuses(
+                $vehicle,
+                $validated['manifest_ids'],
+                $validated['status'],
+                $user->id,
+                $validated['notes'] ?? null
+            );
+        } catch (\InvalidArgumentException $e) {
+            return redirect()
+                ->route('pickup.portal', ['vehicle' => $vehicle->id])
+                ->with('error', $e->getMessage());
+        }
 
         $statusLabel = PickupManifest::STATUS_LABELS[$validated['status']] ?? $validated['status'];
 
