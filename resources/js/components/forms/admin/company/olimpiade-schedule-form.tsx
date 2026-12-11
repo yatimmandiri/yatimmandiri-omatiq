@@ -34,12 +34,15 @@ type ScheduleRecord = {
 
 const phases = [
     { value: 'registration', label: 'Registrasi' },
+    { value: 'data_verification', label: 'Verifikasi Data' },
     { value: 'technical_meeting', label: 'Technical Meeting' },
     { value: 'preliminary', label: 'Babak Penyisihan' },
     { value: 'knockout', label: 'Fase Knockout' },
     { value: 'semifinal', label: 'Semifinal' },
     { value: 'final', label: 'Final Nasional' },
     { value: 'announcement', label: 'Pengumuman' },
+    { value: 'departure', label: 'Keberangkatan' },
+    { value: 'edutour', label: 'Edutour' },
 ];
 
 const colors = [

@@ -29,6 +29,8 @@ Route::get('/olimpiade', [MainController::class, 'olimpiade'])->name('home.olimp
 Route::get('/jadwal', [MainController::class, 'schedule'])->name('home.schedule');
 Route::get('/berita', [MainController::class, 'news'])->name('home.news');
 Route::get('/kontak', [MainController::class, 'contact'])->name('home.contact');
+Route::get('/kebijakan-privasi', [MainController::class, 'privacy'])->name('home.privacy');
+Route::get('/syarat-ketentuan', [MainController::class, 'terms'])->name('home.terms');
 
 // Pendaftaran peserta umum
 Route::get('/pendaftaran', [ParticipantRegistrationController::class, 'create'])->name('home.registration.create');
@@ -69,6 +71,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Portal Absensi Penjemputan & Keberangkatan Peserta (Khusus PJ Driver & Administrator)
     Route::get('/penjemputan', [PickupPortalController::class, 'index'])->name('pickup.portal');
+    Route::post('/penjemputan/sessions/start', [PickupPortalController::class, 'startSession'])->name('pickup.sessions.start');
+    Route::post('/penjemputan/sessions/{pickupSession}/complete', [PickupPortalController::class, 'completeSession'])->name('pickup.sessions.complete');
     Route::post('/penjemputan/checklist', [PickupPortalController::class, 'checklist'])->name('pickup.checklist');
     Route::post('/penjemputan/scan', [PickupPortalController::class, 'scanQr'])->name('pickup.scan');
     Route::put('/penjemputan/vehicle-status', [PickupPortalController::class, 'updateVehicleStatus'])->name('pickup.vehicle-status');

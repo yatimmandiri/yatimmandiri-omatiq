@@ -25,16 +25,21 @@ import { Html5Qrcode } from 'html5-qrcode';
 import {
     AlertTriangle,
     Bus,
+    CalendarDays,
     Camera,
     CameraOff,
     Check,
     CheckCircle2,
+    History,
     Loader2,
+    Lock,
     MapPin,
     MessageCircle,
     Phone,
+    Play,
     QrCode,
     RotateCcw,
+    Route,
     Search,
     ShieldCheck,
     UserCheck,
@@ -42,6 +47,27 @@ import {
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+type SessionSummary = {
+    id: number;
+    session_date: string;
+    session_date_formatted: string;
+    session_number: number;
+    route_label: string;
+    status: 'active' | 'completed';
+    status_label: string;
+    started_at_formatted?: string | null;
+    completed_at_formatted?: string | null;
+    counts: {
+        total: number;
+        boarded: number;
+        self_departure: number;
+        pending: number;
+    };
+    completion_rate: number;
+    is_complete_100: boolean;
+    notes?: string | null;
+};
 
 type VehicleSummary = {
     id: number;
@@ -58,6 +84,8 @@ type VehicleSummary = {
     status: string;
     status_label: string;
     notes?: string | null;
+    has_any_session?: boolean;
+    active_session?: SessionSummary | null;
     counts: {
         total: number;
         boarded: number;
@@ -125,6 +153,14 @@ function normalizeWhatsappUrl(phone?: string | null): string | null {
     return `https://wa.me/${formatted}`;
 }
 
+const ROUTE_PRESETS = [
+    'Daerah Asal ➔ Jakarta',
+    'Penginapan ➔ Venue Lomba',
+    'Venue Lomba ➔ Penginapan',
+    'Penginapan ➔ Study Tour',
+    'Lokasi A ➔ Lokasi B',
+] as const;
+
 export default function PickupPortalPage() {
     const {
         auth,
@@ -133,6 +169,7 @@ export default function PickupPortalPage() {
         vehicles,
         activeVehicle,
         manifests,
+        recentSessions,
         branches,
         statusOptions,
         scanResult,
@@ -150,6 +187,7 @@ export default function PickupPortalPage() {
         vehicles: VehicleSummary[];
         activeVehicle: VehicleSummary | null;
         manifests: ManifestItem[];
+        recentSessions: SessionSummary[];
         branches: string[];
         statusOptions: Record<string, string>;
         scanResult: ScanResult;
@@ -160,6 +198,13 @@ export default function PickupPortalPage() {
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Sesi Perjalanan State
+    const [isStartSessionOpen, setIsStartSessionOpen] = useState(false);
+    const [sessionRouteLabel, setSessionRouteLabel] = useState('');
+    const [sessionNotes, setSessionNotes] = useState('');
+    const [isCompleteSessionOpen, setIsCompleteSessionOpen] = useState(false);
+    const [completeSessionNotes, setCompleteSessionNotes] = useState('');
 
     // QR Scan & Kamera
     const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -457,6 +502,62 @@ export default function PickupPortalPage() {
         submitQrCode(qrInput);
     };
 
+    const handleStartSessionSubmit = (e: FormEvent) => {
+        e.preventDefault();
+
+        if (!activeVehicle || !sessionRouteLabel.trim() || isSubmitting) {
+            return;
+        }
+
+        setIsSubmitting(true);
+        router.post(
+            '/penjemputan/sessions/start',
+            {
+                vehicle_id: activeVehicle.id,
+                route_label: sessionRouteLabel.trim(),
+                notes: sessionNotes.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsStartSessionOpen(false);
+                    setSessionRouteLabel('');
+                    setSessionNotes('');
+                },
+                onFinish: () => setIsSubmitting(false),
+            },
+        );
+    };
+
+    const handleCompleteSessionSubmit = (e: FormEvent) => {
+        e.preventDefault();
+
+        if (!activeSession || isSubmitting) {
+            return;
+        }
+
+        setIsSubmitting(true);
+        router.post(
+            `/penjemputan/sessions/${activeSession.id}/complete`,
+            {
+                notes: completeSessionNotes.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsCompleteSessionOpen(false);
+                    setCompleteSessionNotes('');
+                },
+                onFinish: () => setIsSubmitting(false),
+            },
+        );
+    };
+
+    const activeSession = activeVehicle?.active_session ?? null;
+    const mustStartNewSession = Boolean(
+        activeVehicle && !activeSession && activeVehicle.has_any_session,
+    );
+
     const counts = activeVehicle?.counts ?? {
         total: 0,
         boarded: 0,
@@ -647,6 +748,110 @@ export default function PickupPortalPage() {
                                 </div>
                             </section>
 
+                            {/* Sesi Perjalanan Aktif / Mulai Sesi Baru */}
+                            <section
+                                className={`space-y-3 rounded-3xl border p-4 shadow-sm ${
+                                    activeSession
+                                        ? 'border-emerald-200 bg-emerald-50/50'
+                                        : mustStartNewSession
+                                          ? 'border-amber-300 bg-amber-50/70'
+                                          : 'border-slate-200 bg-white'
+                                }`}
+                            >
+                                {activeSession ? (
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="space-y-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <Badge className="bg-[#17524A] font-mono text-[11px] text-white">
+                                                    Sesi #
+                                                    {
+                                                        activeSession.session_number
+                                                    }{' '}
+                                                    Aktif
+                                                </Badge>
+                                                <span className="text-[11px] font-semibold text-slate-600">
+                                                    {
+                                                        activeSession.session_date_formatted
+                                                    }{' '}
+                                                    • Mulai{' '}
+                                                    {activeSession.started_at_formatted ??
+                                                        '-'}
+                                                </span>
+                                            </div>
+                                            <p className="flex items-center gap-1.5 text-sm font-black text-slate-900">
+                                                <Route className="h-4 w-4 text-[#17524A]" />
+                                                {activeSession.route_label}
+                                            </p>
+                                            <p className="text-[11px] font-semibold text-emerald-800">
+                                                Tuntas:{' '}
+                                                {Math.round(
+                                                    activeSession.completion_rate,
+                                                )}
+                                                % (
+                                                {activeSession.counts.boarded}{' '}
+                                                Naik +{' '}
+                                                {
+                                                    activeSession.counts
+                                                        .self_departure
+                                                }{' '}
+                                                Mandiri •{' '}
+                                                {activeSession.counts.pending}{' '}
+                                                Belum)
+                                            </p>
+                                        </div>
+
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            disabled={isSubmitting}
+                                            onClick={() => {
+                                                setCompleteSessionNotes(
+                                                    activeSession.notes ?? '',
+                                                );
+                                                setIsCompleteSessionOpen(true);
+                                            }}
+                                            className="h-10 bg-slate-900 px-3.5 text-xs font-bold text-white hover:bg-slate-800 sm:h-9"
+                                        >
+                                            <Lock className="mr-1.5 h-3.5 w-3.5" />
+                                            Selesaikan &amp; Kunci Sesi
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="space-y-1">
+                                            <p className="text-xs font-black tracking-wide text-slate-900 uppercase">
+                                                {mustStartNewSession
+                                                    ? 'Sesi Sebelumnya Telah Selesai'
+                                                    : 'Sesi Perjalanan (Rute A ➔ B)'}
+                                            </p>
+                                            <p className="text-xs text-slate-600">
+                                                {mustStartNewSession
+                                                    ? 'Klik "Mulai Sesi Baru" untuk memulai perjalanan berikutnya. Semua penumpang otomatis dimulai dari Belum Dijemput.'
+                                                    : 'Catat rute perjalanan sebelum berangkat agar riwayat setiap sesi terekam dan terhitung 100% tuntas.'}
+                                            </p>
+                                        </div>
+
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            disabled={
+                                                isSubmitting ||
+                                                manifests.length === 0
+                                            }
+                                            onClick={() => {
+                                                setSessionRouteLabel('');
+                                                setSessionNotes('');
+                                                setIsStartSessionOpen(true);
+                                            }}
+                                            className="h-10 shrink-0 bg-[#17524A] px-4 text-xs font-bold text-white hover:bg-[#12423c] sm:h-9"
+                                        >
+                                            <Play className="mr-1.5 h-3.5 w-3.5" />
+                                            Mulai Sesi Baru
+                                        </Button>
+                                    </div>
+                                )}
+                            </section>
+
                             {/* Flash / Scan Feedback Banner */}
                             {(scanResult || flash?.success || flash?.error) && (
                                 <div
@@ -687,6 +892,7 @@ export default function PickupPortalPage() {
                                     <Button
                                         type="button"
                                         size="sm"
+                                        disabled={mustStartNewSession}
                                         variant={
                                             isCameraOpen
                                                 ? 'destructive'
@@ -743,7 +949,9 @@ export default function PickupPortalPage() {
                                     <Button
                                         type="submit"
                                         disabled={
-                                            isSubmitting || !qrInput.trim()
+                                            isSubmitting ||
+                                            !qrInput.trim() ||
+                                            mustStartNewSession
                                         }
                                         className="h-10 bg-[#17524A] text-xs font-bold hover:bg-[#12423c] sm:h-9"
                                     >
@@ -828,34 +1036,37 @@ export default function PickupPortalPage() {
                                     </div>
                                 </div>
 
-                                {filteredManifests.length > 0 && (
-                                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                                        <span className="text-[11px] font-semibold text-slate-500">
-                                            Menampilkan{' '}
-                                            {filteredManifests.length} orang
-                                        </span>
-                                        <div className="flex items-center gap-2">
-                                            {selectedIds.length > 0 && (
+                                {filteredManifests.length > 0 &&
+                                    !mustStartNewSession && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                                            <span className="text-[11px] font-semibold text-slate-500">
+                                                Menampilkan{' '}
+                                                {filteredManifests.length} orang
+                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                {selectedIds.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setSelectedIds([])
+                                                        }
+                                                        className="text-xs font-bold text-slate-500 hover:text-slate-800"
+                                                    >
+                                                        Batal Pilih
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
-                                                    onClick={() =>
-                                                        setSelectedIds([])
+                                                    onClick={
+                                                        handleSelectAllVisible
                                                     }
-                                                    className="text-xs font-bold text-slate-500 hover:text-slate-800"
+                                                    className="text-xs font-bold text-[#17524A] hover:underline"
                                                 >
-                                                    Batal Pilih
+                                                    Pilih Semua di Tampilan
                                                 </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={handleSelectAllVisible}
-                                                className="text-xs font-bold text-[#17524A] hover:underline"
-                                            >
-                                                Pilih Semua di Tampilan
-                                            </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                )}
+                                    )}
                             </section>
 
                             {/* Passenger Cards Grouped by ASAL */}
@@ -928,6 +1139,9 @@ export default function PickupPortalPage() {
                                                                             <Checkbox
                                                                                 checked={
                                                                                     checked
+                                                                                }
+                                                                                disabled={
+                                                                                    mustStartNewSession
                                                                                 }
                                                                                 onCheckedChange={() =>
                                                                                     toggleSelectId(
@@ -1035,7 +1249,8 @@ export default function PickupPortalPage() {
                                                                                         type="button"
                                                                                         size="sm"
                                                                                         disabled={
-                                                                                            isSubmitting
+                                                                                            isSubmitting ||
+                                                                                            mustStartNewSession
                                                                                         }
                                                                                         onClick={() =>
                                                                                             submitChecklistStatus(
@@ -1059,7 +1274,8 @@ export default function PickupPortalPage() {
                                                                                         size="sm"
                                                                                         variant="outline"
                                                                                         disabled={
-                                                                                            isSubmitting
+                                                                                            isSubmitting ||
+                                                                                            mustStartNewSession
                                                                                         }
                                                                                         onClick={() => {
                                                                                             setSelfDepartureNotes(
@@ -1087,7 +1303,8 @@ export default function PickupPortalPage() {
                                                                                         size="sm"
                                                                                         variant="ghost"
                                                                                         disabled={
-                                                                                            isSubmitting
+                                                                                            isSubmitting ||
+                                                                                            mustStartNewSession
                                                                                         }
                                                                                         onClick={() =>
                                                                                             submitChecklistStatus(
@@ -1115,6 +1332,109 @@ export default function PickupPortalPage() {
                                         },
                                     )}
                                 </div>
+                            )}
+
+                            {/* Riwayat Sesi Kendaraan Ini (Read-Only) */}
+                            {recentSessions && recentSessions.length > 0 && (
+                                <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <History className="h-4 w-4 text-[#17524A]" />
+                                            <h2 className="text-xs font-black tracking-wide text-slate-800 uppercase">
+                                                Riwayat Sesi Perjalanan (
+                                                {recentSessions.length})
+                                            </h2>
+                                        </div>
+                                    </div>
+
+                                    <div className="divide-y divide-slate-100">
+                                        {recentSessions.map((sess) => {
+                                            const pct = Math.round(
+                                                sess.completion_rate,
+                                            );
+
+                                            return (
+                                                <div
+                                                    key={sess.id}
+                                                    className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                                                >
+                                                    <div className="space-y-0.5">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="font-mono text-[10px]"
+                                                            >
+                                                                <CalendarDays className="mr-1 h-3 w-3" />
+                                                                {
+                                                                    sess.session_date_formatted
+                                                                }{' '}
+                                                                • Sesi #
+                                                                {
+                                                                    sess.session_number
+                                                                }
+                                                            </Badge>
+                                                            <Badge
+                                                                variant="outline"
+                                                                className={
+                                                                    sess.status ===
+                                                                    'active'
+                                                                        ? 'border-sky-200 bg-sky-50 text-[10px] text-sky-800'
+                                                                        : 'border-slate-200 bg-slate-100 text-[10px] text-slate-700'
+                                                                }
+                                                            >
+                                                                {
+                                                                    sess.status_label
+                                                                }
+                                                            </Badge>
+                                                        </div>
+                                                        <p className="text-xs font-bold text-slate-900">
+                                                            {sess.route_label}
+                                                        </p>
+                                                        <p className="text-[11px] text-slate-500">
+                                                            {sess.started_at_formatted ??
+                                                                '-'}{' '}
+                                                            –{' '}
+                                                            {sess.completed_at_formatted ??
+                                                                'Berlangsung'}
+                                                        </p>
+                                                    </div>
+
+                                                    <div className="text-left sm:text-right">
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={
+                                                                sess.is_complete_100
+                                                                    ? 'border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-800'
+                                                                    : 'border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-800'
+                                                            }
+                                                        >
+                                                            {sess.is_complete_100
+                                                                ? '100% Tuntas'
+                                                                : `${pct}% (${sess.counts.pending} Belum)`}
+                                                        </Badge>
+                                                        <p className="mt-0.5 text-[10px] text-slate-500">
+                                                            {
+                                                                sess.counts
+                                                                    .boarded
+                                                            }{' '}
+                                                            Naik •{' '}
+                                                            {
+                                                                sess.counts
+                                                                    .self_departure
+                                                            }{' '}
+                                                            Mandiri •{' '}
+                                                            {
+                                                                sess.counts
+                                                                    .pending
+                                                            }{' '}
+                                                            Belum
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </section>
                             )}
                         </>
                     )}
@@ -1247,6 +1567,197 @@ export default function PickupPortalPage() {
                             Konfirmasi Mandiri
                         </Button>
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Dialog Mulai Sesi Perjalanan Baru */}
+            <Dialog
+                open={isStartSessionOpen}
+                onOpenChange={(open) => {
+                    if (!isSubmitting) {
+                        setIsStartSessionOpen(open);
+                    }
+                }}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Mulai Sesi Perjalanan Baru</DialogTitle>
+                        <DialogDescription>
+                            Seluruh penumpang di kendaraan{' '}
+                            <strong>{activeVehicle?.code}</strong> akan otomatis
+                            dimulai dari status <strong>Belum Dijemput</strong>{' '}
+                            untuk sesi ini.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form
+                        onSubmit={handleStartSessionSubmit}
+                        className="space-y-3.5"
+                    >
+                        <div className="space-y-1.5">
+                            <Label htmlFor="session-route-label">
+                                Rute Perjalanan (A ➔ B) *
+                            </Label>
+                            <Input
+                                id="session-route-label"
+                                value={sessionRouteLabel}
+                                onChange={(e) =>
+                                    setSessionRouteLabel(e.target.value)
+                                }
+                                placeholder="Contoh: Penginapan ➔ Venue Lomba"
+                                className="text-base sm:text-sm"
+                                required
+                            />
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {ROUTE_PRESETS.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() =>
+                                            setSessionRouteLabel(preset)
+                                        }
+                                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+                                    >
+                                        {preset}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="session-start-notes">
+                                Catatan Sesi (Opsional)
+                            </Label>
+                            <Textarea
+                                id="session-start-notes"
+                                rows={2}
+                                value={sessionNotes}
+                                onChange={(e) =>
+                                    setSessionNotes(e.target.value)
+                                }
+                                placeholder="Misal: Kloter pagi menuju venue..."
+                                className="text-base sm:text-sm"
+                            />
+                        </div>
+
+                        <DialogFooter className="gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isSubmitting}
+                                onClick={() => setIsStartSessionOpen(false)}
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={
+                                    isSubmitting || !sessionRouteLabel.trim()
+                                }
+                                className="bg-[#17524A] hover:bg-[#12423c]"
+                            >
+                                {isSubmitting ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Play className="mr-2 h-4 w-4" />
+                                )}
+                                Mulai Sesi Sekarang
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Dialog Selesaikan & Kunci Sesi */}
+            <Dialog
+                open={isCompleteSessionOpen}
+                onOpenChange={(open) => {
+                    if (!isSubmitting) {
+                        setIsCompleteSessionOpen(open);
+                    }
+                }}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Selesaikan &amp; Kunci Sesi #
+                            {activeSession?.session_number}?
+                        </DialogTitle>
+                        <DialogDescription>
+                            Setelah diselesaikan, hasil sesi{' '}
+                            <strong>{activeSession?.route_label}</strong> akan
+                            dikunci dan langsung masuk ke laporan Admin.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {activeSession && (
+                        <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                            <p className="font-bold text-slate-900">
+                                Ringkasan Sesi (
+                                {Math.round(activeSession.completion_rate)}%
+                                Tuntas)
+                            </p>
+                            <p className="text-slate-600">
+                                • Sudah Naik:{' '}
+                                <strong>{activeSession.counts.boarded}</strong>
+                            </p>
+                            <p className="text-slate-600">
+                                • Berangkat Mandiri:{' '}
+                                <strong>
+                                    {activeSession.counts.self_departure}
+                                </strong>
+                            </p>
+                            <p
+                                className={
+                                    activeSession.counts.pending > 0
+                                        ? 'font-bold text-amber-700'
+                                        : 'font-bold text-emerald-700'
+                                }
+                            >
+                                • Belum Dijemput: {activeSession.counts.pending}
+                            </p>
+                        </div>
+                    )}
+
+                    <form
+                        onSubmit={handleCompleteSessionSubmit}
+                        className="space-y-3"
+                    >
+                        <div className="space-y-1.5">
+                            <Label htmlFor="complete-session-notes">
+                                Catatan Akhir (Opsional)
+                            </Label>
+                            <Textarea
+                                id="complete-session-notes"
+                                rows={2}
+                                value={completeSessionNotes}
+                                onChange={(e) =>
+                                    setCompleteSessionNotes(e.target.value)
+                                }
+                                placeholder="Contoh: Seluruh rombongan tiba aman di venue"
+                                className="text-base sm:text-sm"
+                            />
+                        </div>
+
+                        <DialogFooter className="gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isSubmitting}
+                                onClick={() => setIsCompleteSessionOpen(false)}
+                            >
+                                Batal
+                            </Button>
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Lock className="mr-2 h-4 w-4" />
+                                )}
+                                Selesaikan &amp; Kunci
+                            </Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
         </>

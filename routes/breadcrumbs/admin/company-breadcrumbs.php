@@ -120,6 +120,7 @@ Breadcrumbs::for(
 foreach ([
     'periods' => ['label' => 'Periode', 'attribute' => 'name'],
     'sliders' => ['label' => 'Sliders', 'attribute' => 'title'],
+    'sponsors' => ['label' => 'Sponsor', 'attribute' => 'name'],
     'faq-companies' => ['label' => 'FAQ Company', 'attribute' => 'question'],
     'participants' => ['label' => 'Peserta', 'attribute' => 'full_name'],
     'teachers' => ['label' => 'Guru', 'attribute' => 'name'],
@@ -195,5 +196,15 @@ Breadcrumbs::for(
         ->push(
             is_object($vehicle) ? "{$vehicle->code} — {$vehicle->name}" : 'Detail Kendaraan',
             route('admin.companies.pickups.show', $vehicle),
+        ),
+);
+
+Breadcrumbs::for(
+    'admin.companies.pickups.sessions.show',
+    fn (BreadcrumbTrail $trail, $session) => $trail
+        ->parent('admin.companies.pickups.index')
+        ->push(
+            is_object($session) ? "Sesi #{$session->session_number} ({$session->route_label})" : 'Detail Sesi',
+            route('admin.companies.pickups.sessions.show', $session),
         ),
 );

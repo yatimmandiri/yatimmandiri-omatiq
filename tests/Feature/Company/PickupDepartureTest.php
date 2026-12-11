@@ -6,6 +6,8 @@ use App\Models\Company\NationalParticipant;
 use App\Models\Company\Olimpiade;
 use App\Models\Company\Participant;
 use App\Models\Company\PickupManifest;
+use App\Models\Company\PickupSession;
+use App\Models\Company\PickupSessionItem;
 use App\Models\Company\PickupVehicle;
 use App\Models\Company\Student;
 use App\Models\Core\User;
@@ -112,7 +114,7 @@ test('driver diarahkan ke portal penjemputan saat login', function () {
     ])->assertRedirect(route('pickup.portal'));
 });
 
-test('admin dapat membuat akun driver, kendaraan, mengisi penumpang terverifikasi, mencegah duplikat antar kendaraan, dan memindahkan penumpang', function () {
+test('admin dapat membuat akun driver, kendaraan, mengisi penumpang terverifikasi multi-kendaraan, dan memindahkan penumpang', function () {
     $this->actingAs($this->admin)
         ->post(route('admin.companies.pickups.drivers.store'), [
             'name' => 'Hazami Driver',
@@ -151,6 +153,7 @@ test('admin dapat membuat akun driver, kendaraan, mengisi penumpang terverifikas
     $k2 = PickupVehicle::where('code', 'K2')->firstOrFail();
 
     $npVerified = createVerifiedNationalParticipant('BOJONEGORO', 'verified', 'Ahmad Finalis');
+    $npTransferOnly = createVerifiedNationalParticipant('BOJONEGORO', 'verified', 'Rafi Pindah Bus');
     $npWaiting = createVerifiedNationalParticipant('BOJONEGORO', 'waiting_confirmation', 'Budi Belum Verif');
     $chaperone = createVerifiedPickupChaperone('BOJONEGORO', 'verified', 'Ustadz Pendamping');
 
@@ -170,6 +173,7 @@ test('admin dapat membuat akun driver, kendaraan, mengisi penumpang terverifikas
         ->post(route('admin.companies.pickups.passengers.store', $k1), [
             'targets' => [
                 ['target_type' => 'national_participant', 'target_id' => $npVerified->id],
+                ['target_type' => 'national_participant', 'target_id' => $npTransferOnly->id],
                 ['target_type' => 'national_chaperone', 'target_id' => $chaperone->id],
                 ['target_type' => 'national_participant', 'target_id' => $npWaiting->id],
             ],
@@ -177,9 +181,20 @@ test('admin dapat membuat akun driver, kendaraan, mengisi penumpang terverifikas
         ->assertRedirect()
         ->assertSessionHas('success');
 
-    expect(PickupManifest::where('pickup_vehicle_id', $k1->id)->count())->toBe(2);
+    expect(PickupManifest::where('pickup_vehicle_id', $k1->id)->count())->toBe(3);
 
-    // Coba masukkan peserta yg sudah ada di K1 ke K2 -> ditolak/tidak pindah diam-diam
+    // Eligible untuk K2 menampilkan K1 di assigned_vehicles tetapi is_in_current_vehicle = false
+    $eligibleForK2 = $this->actingAs($this->admin)
+        ->getJson(route('admin.companies.pickups.eligible', ['vehicle_id' => $k2->id]))
+        ->assertOk()
+        ->json();
+
+    $npVerifiedRow = collect($eligibleForK2['items'])
+        ->firstWhere('target_id', $npVerified->id);
+    expect($npVerifiedRow['is_in_current_vehicle'])->toBeFalse()
+        ->and(collect($npVerifiedRow['assigned_vehicles'])->pluck('code')->all())->toContain('K1');
+
+    // Multi-kendaraan: peserta yang sudah ada di K1 BOLEH ditambahkan ke K2 (mis. shuttle lokal Jakarta)
     $this->actingAs($this->admin)
         ->post(route('admin.companies.pickups.passengers.store', $k2), [
             'targets' => [
@@ -187,24 +202,55 @@ test('admin dapat membuat akun driver, kendaraan, mengisi penumpang terverifikas
             ],
         ])
         ->assertRedirect()
-        ->assertSessionHas('error');
+        ->assertSessionHas('success');
 
-    $manifest = PickupManifest::where('target_type', 'national_participant')
+    expect(PickupManifest::where('target_type', 'national_participant')
+        ->where('target_id', $npVerified->id)
+        ->count())->toBe(2);
+
+    // Duplikat di kendaraan yang sama (K2) dilewati tanpa membuat baris ganda
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.pickups.passengers.store', $k2), [
+            'targets' => [
+                ['target_type' => 'national_participant', 'target_id' => $npVerified->id],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(PickupManifest::where('pickup_vehicle_id', $k2->id)
+        ->where('target_type', 'national_participant')
+        ->where('target_id', $npVerified->id)
+        ->count())->toBe(1);
+
+    // Pindah resmi oleh Admin ditolak jika target sudah ada di kendaraan tujuan
+    $manifestNpOnK1 = PickupManifest::where('pickup_vehicle_id', $k1->id)
+        ->where('target_type', 'national_participant')
         ->where('target_id', $npVerified->id)
         ->firstOrFail();
 
-    expect($manifest->pickup_vehicle_id)->toBe($k1->id);
-
-    // Pindah resmi oleh Admin ke K2
     $this->actingAs($this->admin)
-        ->post(route('admin.companies.pickups.manifests.transfer', $manifest), [
+        ->post(route('admin.companies.pickups.manifests.transfer', $manifestNpOnK1), [
+            'target_vehicle_id' => $k2->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    // Pindah resmi oleh Admin untuk peserta yang belum ada di K2 berhasil
+    $manifestTransfer = PickupManifest::where('pickup_vehicle_id', $k1->id)
+        ->where('target_type', 'national_participant')
+        ->where('target_id', $npTransferOnly->id)
+        ->firstOrFail();
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.pickups.manifests.transfer', $manifestTransfer), [
             'target_vehicle_id' => $k2->id,
             'reset_status' => true,
         ])
         ->assertRedirect()
         ->assertSessionHas('success');
 
-    expect($manifest->fresh()->pickup_vehicle_id)->toBe($k2->id);
+    expect($manifestTransfer->fresh()->pickup_vehicle_id)->toBe($k2->id);
 });
 
 test('portal pj driver terisolasi per kendaraan, anti-idor, bebas pii nik/nis, dan urut pendamping diatas peserta per asal', function () {
@@ -467,4 +513,317 @@ test('pj driver dapat melakukan bulk checklist idempoten, undo, berangkat mandir
     expect(EventCheckInLog::where('target_type', 'participant')
         ->where('target_id', $np2->participant_id)
         ->exists())->toBeTrue();
+});
+
+test('pj driver dapat menjalankan beberapa sesi perjalanan per hari dengan status 100 persen tuntas dan reset otomatis pada sesi baru', function () {
+    $driver = createPickupDriver('Driver Sesi');
+
+    $bus = PickupVehicle::create([
+        'event_year' => 2026,
+        'code' => 'S1',
+        'name' => 'Shuttle Jakarta 1',
+        'pj_user_id' => $driver->id,
+        'status' => 'planned',
+    ]);
+
+    $np1 = createVerifiedNationalParticipant('SURABAYA', 'verified', 'Santri Sesi Satu');
+    $np2 = createVerifiedNationalParticipant('SURABAYA', 'verified', 'Santri Sesi Dua');
+    $chap = createVerifiedPickupChaperone('SURABAYA', 'verified', 'Pendamping Sesi');
+
+    $m1 = PickupManifest::create([
+        'event_year' => 2026,
+        'pickup_vehicle_id' => $bus->id,
+        'target_type' => 'national_participant',
+        'target_id' => $np1->id,
+        'origin_branch' => 'SURABAYA',
+        'status' => 'pending',
+    ]);
+    $m2 = PickupManifest::create([
+        'event_year' => 2026,
+        'pickup_vehicle_id' => $bus->id,
+        'target_type' => 'national_participant',
+        'target_id' => $np2->id,
+        'origin_branch' => 'SURABAYA',
+        'status' => 'pending',
+    ]);
+    $mChap = PickupManifest::create([
+        'event_year' => 2026,
+        'pickup_vehicle_id' => $bus->id,
+        'target_type' => 'national_chaperone',
+        'target_id' => $chap->id,
+        'origin_branch' => 'SURABAYA',
+        'status' => 'pending',
+    ]);
+
+    // 1. PJ Driver mulai Sesi #1
+    $this->actingAs($driver)
+        ->post(route('pickup.sessions.start'), [
+            'vehicle_id' => $bus->id,
+            'route_label' => 'Penginapan ➔ Venue Lomba',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $session1 = PickupSession::where('pickup_vehicle_id', $bus->id)->firstOrFail();
+    expect($session1->session_number)->toBe(1)
+        ->and($session1->status)->toBe('active')
+        ->and($session1->total_count)->toBe(3)
+        ->and($session1->pending_count)->toBe(3);
+
+    // 2. Tandai 2 naik + 1 berangkat mandiri -> 100% Tuntas
+    $this->actingAs($driver)
+        ->post(route('pickup.checklist'), [
+            'vehicle_id' => $bus->id,
+            'manifest_ids' => [$m1->id, $mChap->id],
+            'status' => 'boarded',
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($driver)
+        ->post(route('pickup.checklist'), [
+            'vehicle_id' => $bus->id,
+            'manifest_ids' => [$m2->id],
+            'status' => 'self_departure',
+            'notes' => 'Diantar keluarga pagi',
+        ])
+        ->assertRedirect();
+
+    $session1->refresh();
+    expect($session1->boarded_count)->toBe(2)
+        ->and($session1->self_departure_count)->toBe(1)
+        ->and($session1->pending_count)->toBe(0)
+        ->and($session1->completion_rate)->toBe(100.0)
+        ->and($session1->isComplete100())->toBeTrue();
+
+    // 3. Selesaikan & Kunci Sesi #1
+    $this->actingAs($driver)
+        ->post(route('pickup.sessions.complete', $session1), [
+            'notes' => 'Tiba aman di venue',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($session1->fresh()->status)->toBe('completed')
+        ->and($session1->fresh()->completed_at)->not->toBeNull();
+
+    // Setelah sesi selesai, checklist tanpa memulai sesi baru ditolak
+    $this->actingAs($driver)
+        ->post(route('pickup.checklist'), [
+            'vehicle_id' => $bus->id,
+            'manifest_ids' => [$m1->id],
+            'status' => 'pending',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect($session1->fresh()->pending_count)->toBe(0);
+
+    // 4. Mulai Sesi #2 -> semua penumpang (termasuk yg sebelumnya self_departure) otomatis reset ke pending
+    $this->actingAs($driver)
+        ->post(route('pickup.sessions.start'), [
+            'vehicle_id' => $bus->id,
+            'route_label' => 'Venue Lomba ➔ Study Tour',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $session2 = PickupSession::where('pickup_vehicle_id', $bus->id)
+        ->where('session_number', 2)
+        ->firstOrFail();
+
+    expect($m1->fresh()->status)->toBe('pending')
+        ->and($m2->fresh()->status)->toBe('pending')
+        ->and($mChap->fresh()->status)->toBe('pending')
+        ->and($session2->pending_count)->toBe(3)
+        ->and($session1->fresh()->pending_count)->toBe(0);
+
+    // Sesi #2 hanya 2 dari 3 yang naik -> 66.67% (belum 100%)
+    $this->actingAs($driver)
+        ->post(route('pickup.checklist'), [
+            'vehicle_id' => $bus->id,
+            'manifest_ids' => [$m1->id, $mChap->id],
+            'status' => 'boarded',
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($driver)
+        ->post(route('pickup.sessions.complete', $session2))
+        ->assertRedirect();
+
+    $session2->refresh();
+    expect($session2->isComplete100())->toBeFalse()
+        ->and($session2->pending_count)->toBe(1);
+
+    // Admin dapat memfilter riwayat sesi: complete vs incomplete
+    $completeList = $this->actingAs($this->admin)
+        ->getJson(route('admin.companies.pickups.sessions.data', [
+            'filterValue' => ['completeness' => 'complete'],
+        ]))
+        ->assertOk()
+        ->json('data');
+
+    expect(collect($completeList)->pluck('id')->all())->toContain($session1->id)
+        ->not->toContain($session2->id);
+
+    $incompleteList = $this->actingAs($this->admin)
+        ->getJson(route('admin.companies.pickups.sessions.data', [
+            'filterValue' => ['completeness' => 'incomplete'],
+        ]))
+        ->assertOk()
+        ->json('data');
+
+    expect(collect($incompleteList)->pluck('id')->all())->toContain($session2->id)
+        ->not->toContain($session1->id);
+});
+
+test('bulk undo dan pindah kendaraan eksklusif admin serta scan qr multi kendaraan bekerja per kendaraan aktif', function () {
+    $driver1 = createPickupDriver('Driver Bus A');
+    $driver2 = createPickupDriver('Driver Shuttle B');
+
+    $busA = PickupVehicle::create([
+        'event_year' => 2026,
+        'code' => 'A1',
+        'name' => 'Bus Utama A1',
+        'pj_user_id' => $driver1->id,
+        'status' => 'planned',
+    ]);
+    $busB = PickupVehicle::create([
+        'event_year' => 2026,
+        'code' => 'B1',
+        'name' => 'Shuttle Jakarta B1',
+        'pj_user_id' => $driver2->id,
+        'status' => 'planned',
+    ]);
+
+    $npShared = createVerifiedNationalParticipant('MALANG', 'verified', 'Santri Multi Bus');
+    $chap = createVerifiedPickupChaperone('MALANG', 'verified', 'Pendamping Multi Bus');
+
+    $mA1 = PickupManifest::create([
+        'event_year' => 2026,
+        'pickup_vehicle_id' => $busA->id,
+        'target_type' => 'national_participant',
+        'target_id' => $npShared->id,
+        'origin_branch' => 'MALANG',
+        'status' => 'pending',
+    ]);
+    $mA2 = PickupManifest::create([
+        'event_year' => 2026,
+        'pickup_vehicle_id' => $busA->id,
+        'target_type' => 'national_chaperone',
+        'target_id' => $chap->id,
+        'origin_branch' => 'MALANG',
+        'status' => 'pending',
+    ]);
+    $mB1 = PickupManifest::create([
+        'event_year' => 2026,
+        'pickup_vehicle_id' => $busB->id,
+        'target_type' => 'national_participant',
+        'target_id' => $npShared->id,
+        'origin_branch' => 'MALANG',
+        'status' => 'pending',
+    ]);
+
+    // Multi-kendaraan: Driver 1 scan di A1 hanya mengabsen A1, Driver 2 scan di B1 mengabsen B1
+    $regCode = $npShared->participant->registration_number;
+
+    $this->actingAs($driver1)
+        ->post(route('pickup.scan'), ['vehicle_id' => $busA->id, 'code' => $regCode])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($mA1->fresh()->status)->toBe('boarded')
+        ->and($mB1->fresh()->status)->toBe('pending');
+
+    $this->actingAs($driver2)
+        ->post(route('pickup.scan'), ['vehicle_id' => $busB->id, 'code' => $regCode])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($mB1->fresh()->status)->toBe('boarded');
+
+    // Driver 1 absen pendamping juga di A1
+    $this->actingAs($driver1)
+        ->post(route('pickup.checklist'), [
+            'vehicle_id' => $busA->id,
+            'manifest_ids' => [$mA2->id],
+            'status' => 'boarded',
+        ])
+        ->assertRedirect();
+
+    $sessionA = PickupSession::where('pickup_vehicle_id', $busA->id)->firstOrFail();
+    $sessionB = PickupSession::where('pickup_vehicle_id', $busB->id)->firstOrFail();
+
+    // PJ Driver DILARANG mengeksekusi Bulk Undo, Reopen, maupun Pindah Kendaraan
+    $this->actingAs($driver1)
+        ->post(route('admin.companies.pickups.manifests.bulk-undo', $busA), [
+            'manifest_ids' => [$mA1->id],
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($driver1)
+        ->post(route('admin.companies.pickups.sessions.bulk-undo', $sessionA), [
+            'item_ids' => PickupSessionItem::where('pickup_session_id', $sessionA->id)->pluck('id')->all(),
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($driver1)
+        ->post(route('admin.companies.pickups.manifests.transfer', $mA2), [
+            'target_vehicle_id' => $busB->id,
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($driver1)
+        ->post(route('admin.companies.pickups.sessions.reopen', $sessionA))
+        ->assertForbidden();
+
+    // Admin melakukan Bulk Undo di manifest A1 (termasuk anti-IDOR mengirim ID milik B1 -> B1 tetap tidak berubah)
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.pickups.manifests.bulk-undo', $busA), [
+            'manifest_ids' => [$mA1->id, $mB1->id],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($mA1->fresh()->status)->toBe('pending')
+        ->and($mA2->fresh()->status)->toBe('boarded')
+        ->and($mB1->fresh()->status)->toBe('boarded')
+        ->and($sessionA->fresh()->pending_count)->toBe(1)
+        ->and($sessionA->fresh()->boarded_count)->toBe(1)
+        ->and($sessionB->fresh()->boarded_count)->toBe(1);
+
+    // Admin membuka halaman Detail Sesi & melakukan Bulk Undo sisa item pada sessionA
+    $this->actingAs($this->admin)
+        ->get(route('admin.companies.pickups.sessions.show', $sessionA))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('admin/company/pickups/session-show'));
+
+    $itemA2 = PickupSessionItem::where('pickup_session_id', $sessionA->id)
+        ->where('target_type', 'national_chaperone')
+        ->firstOrFail();
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.pickups.sessions.bulk-undo', $sessionA), [
+            'item_ids' => [$itemA2->id],
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($itemA2->fresh()->status)->toBe('pending')
+        ->and($mA2->fresh()->status)->toBe('pending')
+        ->and($sessionA->fresh()->pending_count)->toBe(2)
+        ->and($sessionA->fresh()->completion_rate)->toBe(0.0);
+
+    // Admin menyelesaikan & membuka kembali sesi
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.pickups.sessions.complete', $sessionA))
+        ->assertRedirect();
+
+    expect($sessionA->fresh()->status)->toBe('completed');
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.pickups.sessions.reopen', $sessionA))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($sessionA->fresh()->status)->toBe('active');
 });

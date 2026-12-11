@@ -294,14 +294,16 @@ class EventCheckInLog extends Model
 
     /**
      * Reset / delete check-in logs for a target.
-     * Can reset a single specific log by logId, or all logs for a specific date, or today.
+     * Can reset a single specific log by logId, all history logs, all logs for a specific date, or today.
      */
-    public static function resetCheckIn(string $type, int $id, ?int $logId = null, ?string $eventDate = null): int
+    public static function resetCheckIn(string $type, int $id, ?int $logId = null, ?string $eventDate = null, bool $allHistory = false): int
     {
         $query = static::query()->forTarget($type, $id);
 
         if ($logId) {
             $query->where('id', $logId);
+        } elseif ($allHistory) {
+            // Reset seluruh riwayat check-in target lintas tanggal.
         } elseif ($eventDate) {
             $query->whereDate('event_date', $eventDate);
         } else {
@@ -329,6 +331,7 @@ class EventCheckInLog extends Model
                 'target_type' => $type,
                 'target_id' => $id,
                 'log_id' => $logId,
+                'scope' => $logId ? 'single' : ($allHistory ? 'all' : ($eventDate ?? 'today')),
                 'event_date' => $eventDate,
                 'deleted_count' => $logs->count(),
                 'deleted_logs' => $logs->all(),

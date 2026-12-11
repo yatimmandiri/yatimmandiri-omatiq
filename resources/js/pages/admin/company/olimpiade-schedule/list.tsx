@@ -12,12 +12,15 @@ import { useState } from 'react';
 
 const phaseLabels: Record<string, string> = {
     registration: 'Registrasi',
+    data_verification: 'Verifikasi Data',
     technical_meeting: 'Technical Meeting',
     preliminary: 'Penyisihan',
     knockout: 'Knockout',
     semifinal: 'Semifinal',
     final: 'Final',
     announcement: 'Pengumuman',
+    departure: 'Keberangkatan',
+    edutour: 'Edutour',
 };
 
 const formatDate = (value?: string | null) =>

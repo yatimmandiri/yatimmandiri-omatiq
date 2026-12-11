@@ -437,3 +437,111 @@ test('monitoring nasional menerima daftar pos resmi dan pos kustom sesuai urutan
             ->has('checkpoints.custom_vip_lounge')
         );
 });
+
+test('monitoring returns full multi-day check-in history and supports all-history vs today filters', function () {
+    $yesterday = now('Asia/Jakarta')->subDay()->toDateString();
+
+    $yesterdayOnly = makeNationalParticipant();
+    logCheckIn('participant', $yesterdayOnly->participant_id, 'penginapan', $yesterday);
+
+    $multiDay = makeNationalParticipant();
+    logCheckIn('participant', $multiDay->participant_id, 'penginapan', $yesterday);
+    logCheckIn('participant', $multiDay->participant_id, 'venue_lomba');
+
+    $neverScanned = makeNationalParticipant();
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.companies.national-monitoring.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('stats.total', 3)
+            ->where('stats.checked_in_today', 1)
+            ->where('stats.not_checked_in_today', 2)
+            ->where('stats.checked_in_total', 2)
+            ->where('stats.not_checked_in_total', 1)
+        );
+
+    $allRows = $this->actingAs($this->admin)->getJson(route('admin.companies.national-monitoring.data', [
+        'persona' => 'participant',
+        'perPage' => 50,
+    ]));
+    $allRows->assertOk();
+
+    $byTarget = collect($allRows->json('data'))->keyBy('target_id');
+
+    expect($byTarget[$yesterdayOnly->participant_id]['has_check_in_history'])->toBeTrue()
+        ->and($byTarget[$yesterdayOnly->participant_id]['has_checked_in_today'])->toBeFalse()
+        ->and($byTarget[$yesterdayOnly->participant_id]['latest_checkpoint'])->toBe('penginapan')
+        ->and($byTarget[$yesterdayOnly->participant_id]['today_logs'])->toHaveCount(0)
+        ->and($byTarget[$yesterdayOnly->participant_id]['history_logs'])->toHaveCount(1)
+        ->and($byTarget[$multiDay->participant_id]['has_check_in_history'])->toBeTrue()
+        ->and($byTarget[$multiDay->participant_id]['has_checked_in_today'])->toBeTrue()
+        ->and($byTarget[$multiDay->participant_id]['latest_checkpoint'])->toBe('venue_lomba')
+        ->and($byTarget[$multiDay->participant_id]['today_logs'])->toHaveCount(1)
+        ->and($byTarget[$multiDay->participant_id]['history_logs'])->toHaveCount(2);
+
+    $dormHistory = $this->actingAs($this->admin)->getJson(route('admin.companies.national-monitoring.data', [
+        'persona' => 'participant',
+        'filterValue' => ['checkpoint' => 'penginapan'],
+    ]));
+    expect(collect($dormHistory->json('data'))->pluck('target_id')->sort()->values()->all())
+        ->toBe(collect([$yesterdayOnly->participant_id, $multiDay->participant_id])->sort()->values()->all());
+
+    $checkedToday = $this->actingAs($this->admin)->getJson(route('admin.companies.national-monitoring.data', [
+        'persona' => 'participant',
+        'filterValue' => ['status' => 'checked_in_today'],
+    ]));
+    expect(collect($checkedToday->json('data'))->pluck('target_id')->all())
+        ->toBe([$multiDay->participant_id]);
+
+    $neverOnly = $this->actingAs($this->admin)->getJson(route('admin.companies.national-monitoring.data', [
+        'persona' => 'participant',
+        'filterValue' => ['status' => 'not_checked_in'],
+    ]));
+    expect(collect($neverOnly->json('data'))->pluck('target_id')->all())
+        ->toBe([$neverScanned->participant_id]);
+});
+
+test('administrator can reset historical single log or entire check-in history across dates', function () {
+    $yesterday = now('Asia/Jakarta')->subDay()->toDateString();
+
+    $participant = makeNationalParticipant();
+    $pYesterday = logCheckIn('participant', $participant->participant_id, 'penginapan', $yesterday);
+    $pToday = logCheckIn('participant', $participant->participant_id, 'venue_lomba');
+
+    $chaperone = makeChaperone();
+    $cYesterday = logCheckIn('chaperone', $chaperone->id, 'penginapan', $yesterday);
+    $cToday = logCheckIn('chaperone', $chaperone->id, 'venue_lomba');
+
+    $committee = makeCommittee();
+    $kYesterday = logCheckIn('committee', $committee->id, 'presscon', $yesterday);
+    $kToday = logCheckIn('committee', $committee->id, 'venue_lomba');
+
+    // Reset single historical log from yesterday by log_id
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.national-monitoring.reset-checkin', $participant), [
+            'log_id' => $pYesterday->id,
+        ])
+        ->assertRedirect();
+
+    expect(EventCheckInLog::find($pYesterday->id))->toBeNull()
+        ->and(EventCheckInLog::find($pToday->id))->not->toBeNull();
+
+    // Reset all history across all dates via scope = all
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.national-monitoring.chaperones.reset-checkin', $chaperone), [
+            'scope' => 'all',
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.companies.national-monitoring.committees.reset-checkin', $committee), [
+            'scope' => 'all',
+        ])
+        ->assertRedirect();
+
+    expect(EventCheckInLog::find($cYesterday->id))->toBeNull()
+        ->and(EventCheckInLog::find($cToday->id))->toBeNull()
+        ->and(EventCheckInLog::find($kYesterday->id))->toBeNull()
+        ->and(EventCheckInLog::find($kToday->id))->toBeNull();
+});

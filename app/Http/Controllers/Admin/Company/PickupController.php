@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Company;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company\PickupManifest;
+use App\Models\Company\PickupSession;
 use App\Models\Company\PickupVehicle;
 use App\Models\Core\User;
 use App\Services\Company\PickupService;
@@ -46,6 +47,44 @@ class PickupController extends Controller
             )
             ->first();
 
+        $sessionAgg = PickupSession::query()
+            ->forYear($eventYear)
+            ->whereHas('vehicle')
+            ->selectRaw(
+                'COUNT(*) as total_sessions,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as active_sessions,
+                SUM(CASE WHEN status = ? AND total_count > 0 AND pending_count = 0 THEN 1 ELSE 0 END) as complete_100_sessions,
+                SUM(CASE WHEN pending_count > 0 THEN 1 ELSE 0 END) as incomplete_sessions',
+                [
+                    PickupSession::STATUS_ACTIVE,
+                    PickupSession::STATUS_COMPLETED,
+                ]
+            )
+            ->first();
+
+        $vehicleOptions = PickupVehicle::query()
+            ->forYear($eventYear)
+            ->orderBy('code')
+            ->get(['id', 'code', 'name'])
+            ->map(fn (PickupVehicle $v) => [
+                'id' => $v->id,
+                'code' => $v->code,
+                'name' => $v->name,
+            ])
+            ->values()
+            ->all();
+
+        $sessionDates = PickupSession::query()
+            ->forYear($eventYear)
+            ->select('session_date')
+            ->distinct()
+            ->orderByDesc('session_date')
+            ->pluck('session_date')
+            ->map(fn ($date) => $date?->format('Y-m-d'))
+            ->filter()
+            ->values()
+            ->all();
+
         return Inertia::render('admin/company/pickups/index', [
             'eventYear' => $eventYear,
             'stats' => [
@@ -55,8 +94,17 @@ class PickupController extends Controller
                 'pending' => (int) ($manifestAgg?->pending ?? 0),
                 'self_departure' => (int) ($manifestAgg?->self_departure ?? 0),
             ],
+            'sessionStats' => [
+                'total_sessions' => (int) ($sessionAgg?->total_sessions ?? 0),
+                'active_sessions' => (int) ($sessionAgg?->active_sessions ?? 0),
+                'complete_100_sessions' => (int) ($sessionAgg?->complete_100_sessions ?? 0),
+                'incomplete_sessions' => (int) ($sessionAgg?->incomplete_sessions ?? 0),
+            ],
             'drivers' => $this->driverOptions(),
+            'vehicleOptions' => $vehicleOptions,
+            'sessionDates' => $sessionDates,
             'statusOptions' => PickupVehicle::STATUS_LABELS,
+            'sessionStatusOptions' => PickupSession::STATUS_LABELS,
         ]);
     }
 
@@ -128,9 +176,24 @@ class PickupController extends Controller
                 ->keyBy('pickup_vehicle_id')
             : collect();
 
+        $sessionsCountByVehicle = ! empty($vehicleIds)
+            ? PickupSession::query()
+                ->whereIn('pickup_vehicle_id', $vehicleIds)
+                ->groupBy('pickup_vehicle_id')
+                ->selectRaw(
+                    'pickup_vehicle_id,
+                    COUNT(*) as total_sessions,
+                    SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as active_sessions',
+                    [PickupSession::STATUS_ACTIVE]
+                )
+                ->get()
+                ->keyBy('pickup_vehicle_id')
+            : collect();
+
         $paginator->setCollection(
-            $paginator->getCollection()->map(function (PickupVehicle $vehicle) use ($countsByVehicle): array {
+            $paginator->getCollection()->map(function (PickupVehicle $vehicle) use ($countsByVehicle, $sessionsCountByVehicle): array {
                 $agg = $countsByVehicle->get($vehicle->id);
+                $sessAgg = $sessionsCountByVehicle->get($vehicle->id);
 
                 return [
                     'id' => $vehicle->id,
@@ -147,6 +210,8 @@ class PickupController extends Controller
                     'status' => $vehicle->status,
                     'status_label' => PickupVehicle::STATUS_LABELS[$vehicle->status] ?? $vehicle->status,
                     'notes' => $vehicle->notes,
+                    'sessions_count' => (int) ($sessAgg?->total_sessions ?? 0),
+                    'has_active_session' => ((int) ($sessAgg?->active_sessions ?? 0)) > 0,
                     'counts' => [
                         'total' => (int) ($agg?->total ?? 0),
                         'boarded' => (int) ($agg?->boarded ?? 0),
@@ -155,6 +220,82 @@ class PickupController extends Controller
                     ],
                 ];
             })
+        );
+
+        return response()->json($paginator);
+    }
+
+    public function sessionsData(Request $request, PickupService $pickupService): JsonResponse
+    {
+        $this->ensureAdministrator($request);
+
+        $eventYear = $pickupService->currentEventYear();
+        $search = trim((string) $request->input('globalSearch', ''));
+        $sessionDate = trim((string) $request->input('filterValue.session_date', ''));
+        $vehicleId = (int) $request->input('filterValue.vehicle_id', 0);
+        $statusFilter = trim((string) $request->input('filterValue.status', ''));
+        $completenessFilter = trim((string) $request->input('filterValue.completeness', ''));
+
+        $query = PickupSession::query()
+            ->with([
+                'vehicle:id,code,name,pj_user_id',
+                'vehicle.pjUser:id,name,phone',
+                'starter:id,name',
+                'completer:id,name',
+            ])
+            ->forYear($eventYear)
+            ->whereHas('vehicle');
+
+        if ($search !== '') {
+            $term = '%'.$search.'%';
+            $query->where(function (Builder $q) use ($term) {
+                $q->where('route_label', 'like', $term)
+                    ->orWhereHas('vehicle', function (Builder $vq) use ($term) {
+                        $vq->where('code', 'like', $term)
+                            ->orWhere('name', 'like', $term)
+                            ->orWhereHas('pjUser', function (Builder $uq) use ($term) {
+                                $uq->where('name', 'like', $term);
+                            });
+                    });
+            });
+        }
+
+        if ($sessionDate !== '' && $sessionDate !== 'all') {
+            $query->whereDate('session_date', $sessionDate);
+        }
+
+        if ($vehicleId > 0) {
+            $query->where('pickup_vehicle_id', $vehicleId);
+        }
+
+        if ($statusFilter !== '' && array_key_exists($statusFilter, PickupSession::STATUS_LABELS)) {
+            $query->where('status', $statusFilter);
+        }
+
+        if ($completenessFilter === 'complete') {
+            $query->where('total_count', '>', 0)->where('pending_count', 0);
+        } elseif ($completenessFilter === 'incomplete') {
+            $query->where(function (Builder $q) {
+                $q->where('pending_count', '>', 0)->orWhere('total_count', 0);
+            });
+        }
+
+        $orderBy = (string) $request->input('orderBy', 'session_date');
+        $orderDirection = strtolower((string) $request->input('orderDirection', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        if (in_array($orderBy, ['session_date', 'session_number', 'completion_rate', 'status', 'started_at'], true)) {
+            $query->orderBy($orderBy, $orderDirection)->orderByDesc('id');
+        } else {
+            $query->orderByDesc('session_date')->orderByDesc('session_number')->orderByDesc('id');
+        }
+
+        $perPage = min(max((int) $request->input('perPage', 15), 1), 100);
+
+        /** @var LengthAwarePaginator $paginator */
+        $paginator = $query->paginate($perPage);
+
+        $paginator->setCollection(
+            $paginator->getCollection()->map(fn (PickupSession $session) => $pickupService->formatSessionSummary($session))
         );
 
         return response()->json($paginator);
@@ -237,15 +378,141 @@ class PickupController extends Controller
             ->values()
             ->all();
 
+        $sessions = $pickupVehicle->sessions()
+            ->with([
+                'vehicle:id,code,name,pj_user_id',
+                'vehicle.pjUser:id,name,phone',
+                'starter:id,name',
+                'completer:id,name',
+            ])
+            ->orderByDesc('session_date')
+            ->orderByDesc('session_number')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (PickupSession $s) => $pickupService->formatSessionSummary($s))
+            ->values()
+            ->all();
+
         return Inertia::render('admin/company/pickups/show', [
             'vehicle' => $pickupService->buildVehicleSummary($pickupVehicle),
             'manifests' => $formattedManifests,
+            'sessions' => $sessions,
             'branches' => $branches,
             'drivers' => $this->driverOptions(),
             'otherVehicles' => $otherVehicles,
             'statusOptions' => PickupVehicle::STATUS_LABELS,
             'manifestStatusOptions' => PickupManifest::STATUS_LABELS,
         ]);
+    }
+
+    public function showSession(Request $request, PickupSession $pickupSession, PickupService $pickupService): Response
+    {
+        $this->ensureAdministrator($request);
+
+        $pickupSession->loadMissing([
+            'vehicle:id,code,name,pj_user_id,vehicle_plate',
+            'vehicle.pjUser:id,name,email,phone',
+            'starter:id,name',
+            'completer:id,name',
+        ]);
+
+        $items = $pickupSession->items()->with('checker:id,name')->get();
+        $formattedItems = $pickupService->formatSessionItems($items);
+
+        $branches = collect($formattedItems)
+            ->pluck('origin_branch')
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $hasOtherActiveSession = PickupSession::query()
+            ->where('pickup_vehicle_id', $pickupSession->pickup_vehicle_id)
+            ->where('status', PickupSession::STATUS_ACTIVE)
+            ->where('id', '!=', $pickupSession->id)
+            ->exists();
+
+        return Inertia::render('admin/company/pickups/session-show', [
+            'session' => $pickupService->formatSessionSummary($pickupSession),
+            'items' => $formattedItems,
+            'branches' => $branches,
+            'hasOtherActiveSession' => $hasOtherActiveSession,
+        ]);
+    }
+
+    public function completeSession(Request $request, PickupSession $pickupSession, PickupService $pickupService): RedirectResponse
+    {
+        $this->ensureAdministrator($request);
+
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $completed = $pickupService->completeSession($pickupSession, $request->user()->id, $validated['notes'] ?? null);
+
+        return back()->with('success', "Sesi #{$completed->session_number} ({$completed->route_label}) berhasil diselesaikan dan dikunci.");
+    }
+
+    public function reopenSession(Request $request, PickupSession $pickupSession, PickupService $pickupService): RedirectResponse
+    {
+        $this->ensureAdministrator($request);
+
+        try {
+            $reopened = $pickupService->reopenSession($pickupSession, $request->user()->id);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Sesi #{$reopened->session_number} berhasil dibuka kembali.");
+    }
+
+    public function bulkUndoManifests(Request $request, PickupVehicle $pickupVehicle, PickupService $pickupService): RedirectResponse
+    {
+        $this->ensureAdministrator($request);
+
+        $validated = $request->validate([
+            'manifest_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'manifest_ids.*' => ['required', 'integer', 'min:1'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $result = $pickupService->bulkUndoVehicleManifests(
+            $pickupVehicle,
+            $validated['manifest_ids'],
+            $request->user()->id,
+            $validated['notes'] ?? null
+        );
+
+        if ($result['undone'] === 0) {
+            return back()->with('success', 'Seluruh penumpang terpilih sudah berstatus "Belum Dijemput".');
+        }
+
+        return back()->with('success', "{$result['undone']} penumpang berhasil di-reset (Undo) ke status \"Belum Dijemput\".");
+    }
+
+    public function bulkUndoSession(Request $request, PickupSession $pickupSession, PickupService $pickupService): RedirectResponse
+    {
+        $this->ensureAdministrator($request);
+
+        $validated = $request->validate([
+            'item_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'item_ids.*' => ['required', 'integer', 'min:1'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $result = $pickupService->bulkUndoSessionItems(
+            $pickupSession,
+            $validated['item_ids'],
+            $request->user()->id,
+            $validated['notes'] ?? null
+        );
+
+        if ($result['undone'] === 0) {
+            return back()->with('success', 'Seluruh penumpang terpilih pada sesi ini sudah berstatus "Belum Dijemput".');
+        }
+
+        return back()->with('success', "{$result['undone']} penumpang pada Sesi #{$pickupSession->session_number} berhasil di-reset (Undo) ke status \"Belum Dijemput\".");
     }
 
     public function update(Request $request, PickupVehicle $pickupVehicle): RedirectResponse
@@ -380,14 +647,11 @@ class PickupController extends Controller
         if ($result['skipped_same'] > 0) {
             $parts[] = "{$result['skipped_same']} sudah terdaftar di kendaraan ini.";
         }
-        if (! empty($result['conflicts'])) {
-            $parts[] = 'Dilewati karena terdaftar di kendaraan lain: '.implode(', ', array_slice($result['conflicts'], 0, 5)).(count($result['conflicts']) > 5 ? '…' : '');
-        }
         if (! empty($result['rejected'])) {
             $parts[] = 'Ditolak: '.implode(', ', array_slice($result['rejected'], 0, 3));
         }
 
-        if ($result['added'] === 0 && (! empty($result['conflicts']) || ! empty($result['rejected']))) {
+        if ($result['added'] === 0 && ! empty($result['rejected'])) {
             return back()->with('error', implode(' ', $parts));
         }
 
@@ -411,12 +675,16 @@ class PickupController extends Controller
             ]);
         }
 
-        $pickupService->transferPassenger(
-            $pickupManifest,
-            $targetVehicle,
-            $request->user()->id,
-            (bool) ($validated['reset_status'] ?? false)
-        );
+        try {
+            $pickupService->transferPassenger(
+                $pickupManifest,
+                $targetVehicle,
+                $request->user()->id,
+                (bool) ($validated['reset_status'] ?? false)
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', "Penumpang berhasil dipindahkan ke kendaraan {$targetVehicle->code}.");
     }
@@ -435,35 +703,18 @@ class PickupController extends Controller
             [$pickupManifest->id],
             $validated['status'],
             $request->user()->id,
-            $validated['notes'] ?? null
+            $validated['notes'] ?? null,
+            false
         );
 
         return back()->with('success', 'Status penjemputan penumpang berhasil diperbarui.');
     }
 
-    public function removePassenger(Request $request, PickupManifest $pickupManifest): RedirectResponse
+    public function removePassenger(Request $request, PickupManifest $pickupManifest, PickupService $pickupService): RedirectResponse
     {
         $this->ensureAdministrator($request);
 
-        $vehicle = $pickupManifest->vehicle;
-
-        Cache::lock("pickup-vehicle:{$pickupManifest->pickup_vehicle_id}", 10)->block(5, function () use ($pickupManifest, $vehicle, $request) {
-            DB::transaction(function () use ($pickupManifest, $vehicle, $request) {
-                $locked = PickupManifest::query()->lockForUpdate()->findOrFail($pickupManifest->id);
-                $snapshot = $locked->toArray();
-                $locked->delete();
-
-                activity('pickup-manifest')
-                    ->performedOn($vehicle)
-                    ->causedBy($request->user()->id)
-                    ->event('removed')
-                    ->withProperties([
-                        'vehicle_code' => $vehicle->code,
-                        'removed_manifest' => $snapshot,
-                    ])
-                    ->log("Menghapus 1 penumpang dari manifest kendaraan {$vehicle->code}");
-            });
-        });
+        $pickupService->removePassenger($pickupManifest, $request->user()->id);
 
         return back()->with('success', 'Penumpang berhasil dikeluarkan dari daftar kendaraan.');
     }

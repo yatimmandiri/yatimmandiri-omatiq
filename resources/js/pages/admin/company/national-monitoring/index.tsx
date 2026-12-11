@@ -40,11 +40,14 @@ import { useMemo, useState } from 'react';
 
 type Persona = 'participant' | 'chaperone' | 'committee';
 
-type TodayLog = {
+type HistoryLog = {
     id: number;
+    event_date?: string | null;
+    date_label?: string | null;
+    is_today?: boolean;
     checkpoint: string;
     checkpoint_label: string;
-    time: string;
+    time?: string | null;
 };
 
 type MonitoringRow = {
@@ -58,16 +61,22 @@ type MonitoringRow = {
     pack_received: boolean;
     pack_received_at?: string | null;
     has_checked_in_today: boolean;
+    has_check_in_history?: boolean;
     latest_checkpoint?: string | null;
     latest_checkpoint_label?: string | null;
     latest_checked_in_at?: string | null;
-    today_logs: TodayLog[];
+    latest_checked_in_date?: string | null;
+    latest_checked_in_is_today?: boolean;
+    today_logs: HistoryLog[];
+    history_logs?: HistoryLog[];
 };
 
 type Stats = {
     total: number;
     checked_in_today: number;
     not_checked_in_today: number;
+    checked_in_total?: number;
+    not_checked_in_total?: number;
     pack_received: number | null;
     supports_pack: boolean;
 };
@@ -80,11 +89,11 @@ const PERSONA_LABEL: Record<Persona, string> = {
 
 const PERSONA_SUBTITLE: Record<Persona, string> = {
     participant:
-        'Finalis terverifikasi Babak Nasional: pos terakhir, rute perpindahan hari ini, dan status Event Kit.',
+        'Finalis terverifikasi Babak Nasional: pos terakhir, riwayat seluruh rute perpindahan, dan status Event Kit.',
     chaperone:
-        'Official pendamping terverifikasi (OFF-*): pos terakhir, rute perpindahan hari ini, dan status Event Kit.',
+        'Official pendamping terverifikasi (OFF-*): pos terakhir, riwayat seluruh rute perpindahan, dan status Event Kit.',
     committee:
-        'Panitia aktif (CREW-*): pos terakhir dan rute perpindahan hari ini.',
+        'Panitia aktif (CREW-*): pos terakhir dan riwayat seluruh rute perpindahan.',
 };
 
 export default function NationalMonitoringPage() {
@@ -158,14 +167,22 @@ export default function NationalMonitoringPage() {
         return `/admin/companies/national-monitoring/${row.id}/reset-pack`;
     };
 
-    const handleResetCheckIn = async (row: MonitoringRow, log?: TodayLog) => {
+    const handleResetCheckIn = async (
+        row: MonitoringRow,
+        log?: HistoryLog,
+        scope: 'today' | 'all' = 'today',
+    ) => {
         const confirmed = await confirmAction({
             title: log
                 ? `Reset Pos ${log.checkpoint_label}?`
-                : 'Reset Kehadiran Hari Ini?',
+                : scope === 'all'
+                  ? 'Reset Seluruh Riwayat Kehadiran?'
+                  : 'Reset Kehadiran Hari Ini?',
             text: log
-                ? `Log kehadiran ${row.name} di pos "${log.checkpoint_label}" (${log.time}) akan dihapus.`
-                : `Seluruh log kehadiran hari ini untuk ${row.name} (${row.code}) akan dihapus.`,
+                ? `Log kehadiran ${row.name} di pos "${log.checkpoint_label}" (${log.date_label ? `${log.date_label} ` : ''}${log.time ?? '-'}) akan dihapus.`
+                : scope === 'all'
+                  ? `Seluruh riwayat log kehadiran lintas hari untuk ${row.name} (${row.code}) akan dihapus.`
+                  : `Seluruh log kehadiran hari ini untuk ${row.name} (${row.code}) akan dihapus.`,
             confirmButtonText: 'Ya, Reset',
         });
 
@@ -173,7 +190,9 @@ export default function NationalMonitoringPage() {
             return;
         }
 
-        router.post(checkInUrl(row), log ? { log_id: log.id } : {}, {
+        const payload = log ? { log_id: log.id } : { scope };
+
+        router.post(checkInUrl(row), payload, {
             preserveScroll: true,
             onSuccess: () => {
                 showSuccessAlert(
@@ -228,8 +247,10 @@ export default function NationalMonitoringPage() {
             header: 'Aksi',
             cell: ({ row }: any) => {
                 const item: MonitoringRow = row.original;
+                const logs = item.history_logs ?? item.today_logs ?? [];
+                const hasHistory = item.has_check_in_history ?? logs.length > 0;
 
-                if (!item.has_checked_in_today && !item.pack_received) {
+                if (!hasHistory && !item.pack_received) {
                     return <span className="text-xs text-slate-400">-</span>;
                 }
 
@@ -250,11 +271,32 @@ export default function NationalMonitoringPage() {
                             </DropdownMenuLabel>
                             {item.has_checked_in_today && (
                                 <DropdownMenuItem
-                                    onClick={() => handleResetCheckIn(item)}
+                                    onClick={() =>
+                                        handleResetCheckIn(
+                                            item,
+                                            undefined,
+                                            'today',
+                                        )
+                                    }
                                     className="cursor-pointer text-rose-600 focus:text-rose-600"
                                 >
                                     <RotateCcw className="mr-2 h-4 w-4" />
                                     Reset Kehadiran Hari Ini
+                                </DropdownMenuItem>
+                            )}
+                            {hasHistory && (
+                                <DropdownMenuItem
+                                    onClick={() =>
+                                        handleResetCheckIn(
+                                            item,
+                                            undefined,
+                                            'all',
+                                        )
+                                    }
+                                    className="cursor-pointer text-rose-700 focus:text-rose-700"
+                                >
+                                    <RotateCcw className="mr-2 h-4 w-4" />
+                                    Reset Seluruh Riwayat Kehadiran
                                 </DropdownMenuItem>
                             )}
                             {item.pack_received && supportsPack && (
@@ -356,12 +398,13 @@ export default function NationalMonitoringPage() {
         {
             id: 'latest_checked_in_at',
             accessorKey: 'latest_checked_in_at',
-            header: (info: any) =>
-                renderRowHeader(info, 'Pos Terakhir Hari Ini'),
+            header: (info: any) => renderRowHeader(info, 'Pos Terakhir'),
             cell: ({ row }: any) => {
                 const item: MonitoringRow = row.original;
+                const logs = item.history_logs ?? item.today_logs ?? [];
+                const hasHistory = item.has_check_in_history ?? logs.length > 0;
 
-                if (!item.has_checked_in_today) {
+                if (!hasHistory) {
                     return (
                         <Badge
                             variant="outline"
@@ -372,43 +415,105 @@ export default function NationalMonitoringPage() {
                     );
                 }
 
+                const isToday =
+                    item.latest_checked_in_is_today ??
+                    item.has_checked_in_today;
+                const timeSuffix = item.latest_checked_in_date
+                    ? `${item.latest_checked_in_date} ${item.latest_checked_in_at ?? ''}`
+                    : (item.latest_checked_in_at ?? '-');
+
                 return (
-                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-                        <MapPin className="h-3.5 w-3.5" />
+                    <div
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${
+                            isToday
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                : 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-300'
+                        }`}
+                    >
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
                         <span>{item.latest_checkpoint_label}</span>
-                        <span className="text-emerald-500">
-                            ({item.latest_checked_in_at})
+                        <span
+                            className={
+                                isToday ? 'text-emerald-600' : 'text-sky-600'
+                            }
+                        >
+                            ({timeSuffix.trim()})
                         </span>
                     </div>
                 );
             },
         },
         {
-            id: 'today_logs',
-            header: 'Rute Perpindahan Hari Ini',
+            id: 'history_logs',
+            header: 'Riwayat Rute & Pos',
             cell: ({ row }: any) => {
                 const item: MonitoringRow = row.original;
+                const logs = item.history_logs ?? item.today_logs ?? [];
 
-                if (item.today_logs.length === 0) {
+                if (logs.length === 0) {
                     return <span className="text-xs text-slate-400">-</span>;
                 }
 
+                const grouped: Array<{
+                    key: string;
+                    label: string;
+                    isToday: boolean;
+                    items: HistoryLog[];
+                }> = [];
+
+                for (const log of logs) {
+                    const key = log.event_date ?? log.date_label ?? 'riwayat';
+                    const label = log.date_label ?? log.event_date ?? '';
+                    const lastGroup = grouped[grouped.length - 1];
+
+                    if (lastGroup && lastGroup.key === key) {
+                        lastGroup.items.push(log);
+                    } else {
+                        grouped.push({
+                            key,
+                            label,
+                            isToday: Boolean(log.is_today),
+                            items: [log],
+                        });
+                    }
+                }
+
                 return (
-                    <div className="flex flex-wrap gap-1">
-                        {item.today_logs.map((log) => (
-                            <button
-                                key={log.id}
-                                type="button"
-                                onClick={() => handleResetCheckIn(item, log)}
-                                title="Klik untuk reset titik pos ini"
-                                className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-rose-50 hover:text-rose-700 dark:bg-slate-800 dark:text-slate-300"
+                    <div className="flex flex-col gap-1.5">
+                        {grouped.map((group) => (
+                            <div
+                                key={group.key}
+                                className="flex flex-wrap items-center gap-1"
                             >
-                                <span>{log.checkpoint_label}</span>
-                                <span className="text-slate-400">
-                                    ({log.time})
-                                </span>
-                                <XCircle className="h-3 w-3 text-slate-400 hover:text-rose-600" />
-                            </button>
+                                {group.label && (
+                                    <span
+                                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                            group.isToday
+                                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                                : 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                        }`}
+                                    >
+                                        {group.label}
+                                    </span>
+                                )}
+                                {group.items.map((log) => (
+                                    <button
+                                        key={log.id}
+                                        type="button"
+                                        onClick={() =>
+                                            handleResetCheckIn(item, log)
+                                        }
+                                        title={`Klik untuk reset titik pos ini (${log.date_label ?? ''} ${log.time ?? ''})`}
+                                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-rose-50 hover:text-rose-700 dark:bg-slate-800 dark:text-slate-300"
+                                    >
+                                        <span>{log.checkpoint_label}</span>
+                                        <span className="text-slate-400">
+                                            ({log.time})
+                                        </span>
+                                        <XCircle className="h-3 w-3 text-slate-400 hover:text-rose-600" />
+                                    </button>
+                                ))}
+                            </div>
                         ))}
                     </div>
                 );
@@ -466,9 +571,9 @@ export default function NationalMonitoringPage() {
                             Monitoring Nasional Terpadu
                         </h1>
                         <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-                            Pantau pergerakan lokasi dan riwayat check-in hari
-                            ini ({todayLabel}) untuk peserta, pendamping, dan
-                            panitia. Khusus Administrator.
+                            Pantau riwayat seluruh perpindahan pos & status
+                            check-in (hari ini: {todayLabel}) untuk peserta,
+                            pendamping, dan panitia. Khusus Administrator.
                         </p>
                     </div>
 
@@ -534,6 +639,12 @@ export default function NationalMonitoringPage() {
                                 <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
                                     {stats?.checked_in_today ?? 0}
                                 </p>
+                                <p className="text-[11px] text-slate-400">
+                                    Pernah scan:{' '}
+                                    {stats?.checked_in_total ??
+                                        stats?.checked_in_today ??
+                                        0}
+                                </p>
                             </div>
                             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40">
                                 <CheckCircle2 className="h-5 w-5" />
@@ -549,6 +660,12 @@ export default function NationalMonitoringPage() {
                                 </p>
                                 <p className="mt-1 text-2xl font-black text-rose-600 dark:text-rose-400">
                                     {stats?.not_checked_in_today ?? 0}
+                                </p>
+                                <p className="text-[11px] text-slate-400">
+                                    Belum pernah scan:{' '}
+                                    {stats?.not_checked_in_total ??
+                                        stats?.not_checked_in_today ??
+                                        0}
                                 </p>
                             </div>
                             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/40">
@@ -591,19 +708,27 @@ export default function NationalMonitoringPage() {
                                         checkpoint: val,
                                     }))
                                 }
-                                placeholder="Semua Pos / Lokasi Terakhir"
+                                placeholder="Semua Pos / Riwayat Lokasi"
                             />
                         </div>
 
-                        <div className="w-48">
+                        <div className="w-52">
                             <SelectComponent
                                 data={[
                                     {
                                         value: 'checked_in',
-                                        label: 'Sudah Scan Hari Ini',
+                                        label: 'Sudah Scan (Semua Hari)',
                                     },
                                     {
                                         value: 'not_checked_in',
+                                        label: 'Belum Pernah Scan',
+                                    },
+                                    {
+                                        value: 'checked_in_today',
+                                        label: 'Sudah Scan Hari Ini',
+                                    },
+                                    {
+                                        value: 'not_checked_in_today',
                                         label: 'Belum Scan Hari Ini',
                                     },
                                 ]}
@@ -644,44 +769,52 @@ export default function NationalMonitoringPage() {
                         setRefreshData={setRefreshData}
                         initialSorting={[{ id: 'id', desc: true }]}
                         formatDataExport={(items: any[]) =>
-                            items.map((item: MonitoringRow, i: number) => ({
-                                No: i + 1,
-                                [activeTab === 'participant'
-                                    ? 'No. Registrasi'
-                                    : activeTab === 'chaperone'
-                                      ? 'Kode Pendamping'
-                                      : 'Kode Panitia']: item.code,
-                                Nama: item.name,
-                                ...(item.subtitle
-                                    ? { Sekolah: item.subtitle }
-                                    : {}),
-                                Cabang: item.branch,
-                                [activeTab === 'participant'
-                                    ? 'Lomba'
-                                    : activeTab === 'chaperone'
-                                      ? 'Jabatan'
-                                      : 'Divisi & Penugasan']: item.meta ?? '-',
-                                'Pos Terakhir Hari Ini':
-                                    item.has_checked_in_today
-                                        ? `${item.latest_checkpoint_label} (${item.latest_checked_in_at})`
+                            items.map((item: MonitoringRow, i: number) => {
+                                const logs =
+                                    item.history_logs ?? item.today_logs ?? [];
+                                const hasHistory =
+                                    item.has_check_in_history ??
+                                    logs.length > 0;
+
+                                return {
+                                    No: i + 1,
+                                    [activeTab === 'participant'
+                                        ? 'No. Registrasi'
+                                        : activeTab === 'chaperone'
+                                          ? 'Kode Pendamping'
+                                          : 'Kode Panitia']: item.code,
+                                    Nama: item.name,
+                                    ...(item.subtitle
+                                        ? { Sekolah: item.subtitle }
+                                        : {}),
+                                    Cabang: item.branch,
+                                    [activeTab === 'participant'
+                                        ? 'Lomba'
+                                        : activeTab === 'chaperone'
+                                          ? 'Jabatan'
+                                          : 'Divisi & Penugasan']:
+                                        item.meta ?? '-',
+                                    'Pos Terakhir': hasHistory
+                                        ? `${item.latest_checkpoint_label} (${item.latest_checked_in_date ? `${item.latest_checked_in_date} ` : ''}${item.latest_checked_in_at ?? '-'})`
                                         : 'Belum Scan',
-                                'Rute Hari Ini':
-                                    item.today_logs.length > 0
-                                        ? item.today_logs
-                                              .map(
-                                                  (l) =>
-                                                      `${l.checkpoint_label} (${l.time})`,
-                                              )
-                                              .join(' -> ')
-                                        : '-',
-                                ...(supportsPack
-                                    ? {
-                                          'Event Kit': item.pack_received
-                                              ? `Sudah (${item.pack_received_at})`
-                                              : 'Belum',
-                                      }
-                                    : {}),
-                            }))
+                                    'Riwayat Rute & Pos':
+                                        logs.length > 0
+                                            ? logs
+                                                  .map(
+                                                      (l) =>
+                                                          `${l.date_label ? `${l.date_label} ` : ''}${l.checkpoint_label} (${l.time})`,
+                                                  )
+                                                  .join(' -> ')
+                                            : '-',
+                                    ...(supportsPack
+                                        ? {
+                                              'Event Kit': item.pack_received
+                                                  ? `Sudah (${item.pack_received_at})`
+                                                  : 'Belum',
+                                          }
+                                        : {}),
+                                };
+                            })
                         }
                     >
                         <DataTableComponent />

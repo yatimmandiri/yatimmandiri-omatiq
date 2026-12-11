@@ -3,26 +3,23 @@ import {
     FeatureIcon,
     SectionHeader,
 } from '@/components/marketing/marketing-components';
+import { omatiqMottos } from '@/components/marketing/omatiq-mottos';
 import { CapaianPesertaSection } from '@/components/sections/about/capaian-peserta-section';
 import { SistemLombaSection } from '@/components/sections/about/sistem-lomba-section';
 import { Link } from '@inertiajs/react';
 import {
     ArrowRight,
     BookOpenCheck,
-    Brain,
     CalendarDays,
     Calculator,
     CheckCircle2,
     Flag,
-    Heart,
     Medal,
     Sparkles,
     Star,
     Target,
     Trophy,
-    Users,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 
 const goalItems = [
     'Meningkatkan kualitas pendidikan anak yatim dan dhuafa di Indonesia',
@@ -41,38 +38,6 @@ const missions = [
     'Menghadirkan pembelajaran berbasis pengalaman dan inspirasi',
     'Menjadi sarana evaluasi dan penguatan program pendidikan binaan',
     'Membangun ekosistem pendidikan yang inklusif, humanis, dan berdampak',
-];
-
-const values: Array<{
-    icon: LucideIcon;
-    title: string;
-    text: string;
-    color: 'orange' | 'blue' | 'mint' | 'purple';
-}> = [
-    {
-        icon: Heart,
-        title: 'Memuliakan Anak',
-        text: 'Setiap peserta dipandang sebagai pribadi berharga yang layak tumbuh, bermimpi, dan dipercaya.',
-        color: 'orange',
-    },
-    {
-        icon: BookOpenCheck,
-        title: 'Nilai Qurani',
-        text: "OMATIQ menanamkan cinta Al-Qur'an, akhlak mulia, adab, dan ketenangan dalam proses belajar.",
-        color: 'mint',
-    },
-    {
-        icon: Brain,
-        title: 'Cerdas dan Tangguh',
-        text: 'Matematika dan kompetisi melatih logika, ketelitian, keberanian, dan mental juara sejak dini.',
-        color: 'blue',
-    },
-    {
-        icon: Users,
-        title: 'Inklusif Berdampak',
-        text: 'OMATIQ menghubungkan anak, pendamping, sekolah, mitra, dan masyarakat dalam ekosistem pendidikan yang humanis.',
-        color: 'purple',
-    },
 ];
 
 const focusItems = [
@@ -307,25 +272,30 @@ export default function AboutPage() {
                 <div className="mx-auto max-w-7xl">
                     <SectionHeader
                         eyebrow="Nilai"
-                        title="Prinsip yang menjaga OMATIQ tetap bermakna"
+                        title="Lima nilai yang kami usung untuk adik-adik"
+                        description="Melayani, membahagiakan, memuliakan, mengedukasi, dan menginspirasi — komitmen yang menjiwai setiap rangkaian OMATIQ."
                     />
-                    <div className="mt-10 grid gap-6 md:grid-cols-4">
-                        {values.map((item) => (
-                            <div
+                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                        {omatiqMottos.map((item, index) => (
+                            <article
                                 key={item.title}
-                                className="rounded-3xl bg-[#F8FAFC] p-6 transition hover:-translate-y-1 hover:bg-white hover:shadow-xl"
+                                className="group relative overflow-hidden rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 transition duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-[#17524A]/10"
                             >
+                                <span className="absolute top-4 right-5 text-xs font-black tracking-[0.2em] text-[#17524A]/25 transition group-hover:text-[#17524A]/45">
+                                    {String(index + 1).padStart(2, '0')}
+                                </span>
                                 <FeatureIcon
                                     icon={item.icon}
                                     color={item.color}
                                 />
-                                <h3 className="mt-5 text-xl font-black text-[#1E293B]">
+                                <h3 className="mt-5 text-lg font-black text-[#1E293B]">
                                     {item.title}
                                 </h3>
-                                <p className="mt-3 text-sm leading-7 text-[#64748B]">
+                                <p className="mt-2 text-sm leading-7 text-[#64748B]">
                                     {item.text}
                                 </p>
-                            </div>
+                                <span className="absolute inset-x-0 bottom-0 h-1 origin-left scale-x-0 bg-[#E5BE1E] transition duration-300 group-hover:scale-x-100" />
+                            </article>
                         ))}
                     </div>
                 </div>

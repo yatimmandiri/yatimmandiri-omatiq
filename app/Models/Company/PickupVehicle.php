@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -71,6 +72,18 @@ class PickupVehicle extends Model
     public function manifests(): HasMany
     {
         return $this->hasMany(PickupManifest::class, 'pickup_vehicle_id');
+    }
+
+    public function sessions(): HasMany
+    {
+        return $this->hasMany(PickupSession::class, 'pickup_vehicle_id');
+    }
+
+    public function activeSession(): HasOne
+    {
+        return $this->hasOne(PickupSession::class, 'pickup_vehicle_id')
+            ->where('status', PickupSession::STATUS_ACTIVE)
+            ->latestOfMany('id');
     }
 
     public function scopeForYear(Builder $query, int $eventYear): Builder

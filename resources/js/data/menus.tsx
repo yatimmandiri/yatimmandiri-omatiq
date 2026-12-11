@@ -36,14 +36,10 @@ import {
     House,
     Image,
     Images,
-    KeyRound,
     LayoutDashboard,
-    Map,
     MapIcon,
-    MapPin,
     Medal,
     Quote,
-    ShieldCheck,
     SlidersHorizontal,
     Star,
     Target,
@@ -55,6 +51,7 @@ import {
 } from 'lucide-react';
 import reviews from '@/routes/admin/companies/reviews';
 import sliders from '@/routes/admin/companies/sliders';
+import sponsors from '@/routes/admin/companies/sponsors';
 import teachers from '@/routes/admin/companies/teachers';
 import faqCompanies from '@/routes/admin/companies/faq-companies';
 import dataPeserta from '@/routes/teacher/data-peserta';
@@ -182,6 +179,12 @@ export const NavigationList = [
                                 href: sliders.index().url,
                                 permission: 'view-slider',
                                 icon: SlidersHorizontal,
+                            },
+                            {
+                                title: 'Sponsor',
+                                href: sponsors.index().url,
+                                permission: 'view-sponsor',
+                                icon: Handshake,
                             },
                             {
                                 title: 'Testimoni',

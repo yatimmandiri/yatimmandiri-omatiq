@@ -7,6 +7,8 @@ use App\Models\Company\NationalParticipant;
 use App\Models\Company\Participant;
 use App\Models\Company\Period;
 use App\Models\Company\PickupManifest;
+use App\Models\Company\PickupSession;
+use App\Models\Company\PickupSessionItem;
 use App\Models\Company\PickupVehicle;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
@@ -23,7 +25,12 @@ class PickupService
 
     public function buildVehicleSummary(PickupVehicle $vehicle): array
     {
-        $vehicle->loadMissing('pjUser:id,name,email,phone');
+        $vehicle->loadMissing([
+            'pjUser:id,name,email,phone',
+            'activeSession.vehicle:id,code,name,pj_user_id',
+            'activeSession.vehicle.pjUser:id,name,phone',
+            'activeSession.starter:id,name',
+        ]);
 
         $counts = PickupManifest::query()
             ->where('pickup_vehicle_id', $vehicle->id)
@@ -40,6 +47,9 @@ class PickupService
             )
             ->first();
 
+        $sessionsCount = $vehicle->sessions()->count();
+        $activeSession = $vehicle->activeSession;
+
         return [
             'id' => $vehicle->id,
             'event_year' => $vehicle->event_year,
@@ -55,6 +65,9 @@ class PickupService
             'status' => $vehicle->status,
             'status_label' => PickupVehicle::STATUS_LABELS[$vehicle->status] ?? $vehicle->status,
             'notes' => $vehicle->notes,
+            'sessions_count' => $sessionsCount,
+            'has_any_session' => $sessionsCount > 0,
+            'active_session' => $activeSession ? $this->formatSessionSummary($activeSession) : null,
             'counts' => [
                 'total' => (int) ($counts?->total ?? 0),
                 'boarded' => (int) ($counts?->boarded ?? 0),
@@ -62,6 +75,109 @@ class PickupService
                 'self_departure' => (int) ($counts?->self_departure ?? 0),
             ],
         ];
+    }
+
+    /**
+     * Format ringkasan sesi perjalanan penjemputan.
+     *
+     * @return array<string, mixed>
+     */
+    public function formatSessionSummary(PickupSession $session): array
+    {
+        $session->loadMissing([
+            'vehicle:id,code,name,pj_user_id',
+            'vehicle.pjUser:id,name,phone',
+            'starter:id,name',
+            'completer:id,name',
+        ]);
+
+        $startedAt = $session->started_at?->timezone('Asia/Jakarta');
+        $completedAt = $session->completed_at?->timezone('Asia/Jakarta');
+        $sessionDate = $session->session_date?->timezone('Asia/Jakarta');
+
+        return [
+            'id' => $session->id,
+            'event_year' => $session->event_year,
+            'pickup_vehicle_id' => $session->pickup_vehicle_id,
+            'vehicle_code' => $session->vehicle?->code,
+            'vehicle_name' => $session->vehicle?->name,
+            'pj_name' => $session->vehicle?->pjUser?->name,
+            'pj_phone' => $session->vehicle?->pjUser?->phone,
+            'session_date' => $sessionDate?->format('Y-m-d'),
+            'session_date_formatted' => $sessionDate?->translatedFormat('d M Y'),
+            'session_number' => $session->session_number,
+            'route_label' => $session->route_label,
+            'status' => $session->status,
+            'status_label' => PickupSession::STATUS_LABELS[$session->status] ?? $session->status,
+            'started_at' => $startedAt?->toIso8601String(),
+            'started_at_formatted' => $startedAt?->format('H:i').($startedAt ? ' WIB' : ''),
+            'started_by_name' => $session->starter?->name,
+            'completed_at' => $completedAt?->toIso8601String(),
+            'completed_at_formatted' => $completedAt?->format('H:i').($completedAt ? ' WIB' : ''),
+            'completed_by_name' => $session->completer?->name,
+            'counts' => [
+                'total' => (int) $session->total_count,
+                'boarded' => (int) $session->boarded_count,
+                'self_departure' => (int) $session->self_departure_count,
+                'pending' => (int) $session->pending_count,
+            ],
+            'completion_rate' => (float) $session->completion_rate,
+            'is_complete_100' => $session->isComplete100(),
+            'notes' => $session->notes,
+        ];
+    }
+
+    /**
+     * Format daftar item penumpang dalam sebuah sesi (bebas NIK/NIS).
+     *
+     * @param  EloquentCollection<int, PickupSessionItem>|Collection<int, PickupSessionItem>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    public function formatSessionItems(Collection $items): array
+    {
+        if ($items->isEmpty()) {
+            return [];
+        }
+
+        if ($items instanceof EloquentCollection) {
+            $items->loadMissing('checker:id,name');
+        }
+
+        return $items
+            ->map(function (PickupSessionItem $item): array {
+                $isChaperone = $item->target_type === PickupManifest::TARGET_CHAPERONE;
+                $checkedInAt = $item->checked_in_at?->timezone('Asia/Jakarta');
+
+                return [
+                    'id' => $item->id,
+                    'pickup_session_id' => $item->pickup_session_id,
+                    'pickup_manifest_id' => $item->pickup_manifest_id,
+                    'target_type' => $item->target_type,
+                    'target_id' => $item->target_id,
+                    'code' => $item->passenger_code,
+                    'name' => $item->passenger_name,
+                    'role_badge' => $item->role_badge,
+                    'is_chaperone' => $isChaperone,
+                    'origin_branch' => $this->normalizeBranch($item->origin_branch),
+                    'meta' => $item->meta ?? ($isChaperone ? 'Pendamping Kontingen' : 'Peserta Nasional'),
+                    'emergency_phone' => $item->emergency_phone,
+                    'status' => $item->status,
+                    'status_label' => PickupManifest::STATUS_LABELS[$item->status] ?? $item->status,
+                    'checked_in_at' => $checkedInAt?->toIso8601String(),
+                    'checked_in_at_formatted' => $checkedInAt?->format('H:i').($checkedInAt ? ' WIB' : ''),
+                    'checked_in_date_formatted' => $checkedInAt?->translatedFormat('d M Y, H:i').($checkedInAt ? ' WIB' : ''),
+                    'checker_name' => $item->checker?->name,
+                    'notes' => $item->notes,
+                    'sort_priority' => $isChaperone ? 0 : 1,
+                ];
+            })
+            ->sortBy([
+                ['origin_branch', 'asc'],
+                ['sort_priority', 'asc'],
+                ['name', 'asc'],
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -134,7 +250,7 @@ class PickupService
                     $olimpiadeName = $p?->olimpiade?->name;
                     $schoolName = $p?->student?->school_name;
                     $meta = collect([$olimpiadeName, $schoolName])->filter()->implode(' • ') ?: 'Peserta Nasional';
-                    $emergencyPhone = $p?->parent_phone ?: $p?->companion_phone;
+                    $emergencyPhone = $p?->parent_phone ?: $p?->companion_phone ?: $p?->student?->parent_phone;
                     $targetStatus = $np?->status ?? 'unknown';
                 }
 
@@ -174,6 +290,7 @@ class PickupService
 
     /**
      * Daftar Peserta Nasional & Pendamping terverifikasi yang dapat dipilih Admin ke manifest kendaraan.
+     * Mendukung multi-kendaraan (1 orang boleh terdaftar di >1 kendaraan, hanya dicegah duplikat di kendaraan yang sama).
      *
      * @return array{items: array<int, array<string, mixed>>, branches: array<int, string>}
      */
@@ -184,16 +301,37 @@ class PickupService
         ?string $search = null,
         ?int $currentVehicleId = null
     ): array {
-        $existingManifests = PickupManifest::query()
+        $existingManifestsByTarget = PickupManifest::query()
             ->with('vehicle:id,code,name')
             ->where('event_year', $eventYear)
             ->get(['id', 'pickup_vehicle_id', 'target_type', 'target_id'])
-            ->keyBy(fn (PickupManifest $m) => $m->target_type.':'.$m->target_id);
+            ->groupBy(fn (PickupManifest $m) => $m->target_type.':'.$m->target_id);
 
         $searchLower = mb_strtolower(trim((string) $search));
         $branchFilter = trim((string) $branch);
         $items = collect();
         $branches = collect();
+
+        $buildAssignedInfo = function (Collection $manifestGroup) use ($currentVehicleId): array {
+            $assignedVehicles = $manifestGroup
+                ->filter(fn (PickupManifest $m) => $m->vehicle !== null)
+                ->map(fn (PickupManifest $m) => [
+                    'id' => $m->vehicle->id,
+                    'code' => $m->vehicle->code,
+                    'name' => $m->vehicle->name,
+                    'is_current' => $currentVehicleId !== null && $m->vehicle->id === $currentVehicleId,
+                ])
+                ->sortBy([
+                    ['is_current', 'desc'],
+                    ['code', 'asc'],
+                ])
+                ->values()
+                ->all();
+
+            $isInCurrent = collect($assignedVehicles)->contains('is_current', true);
+
+            return [$assignedVehicles, $isInCurrent];
+        };
 
         if (! $type || $type === PickupManifest::TARGET_CHAPERONE || $type === 'all') {
             $chaperones = NationalChaperone::query()
@@ -220,7 +358,8 @@ class PickupService
                     }
                 }
 
-                $assigned = $existingManifests->get(PickupManifest::TARGET_CHAPERONE.':'.$chaperone->id);
+                $group = $existingManifestsByTarget->get(PickupManifest::TARGET_CHAPERONE.':'.$chaperone->id, collect());
+                [$assignedVehicles, $isInCurrent] = $buildAssignedInfo($group);
 
                 $items->push([
                     'target_type' => PickupManifest::TARGET_CHAPERONE,
@@ -231,12 +370,9 @@ class PickupService
                     'is_chaperone' => true,
                     'origin_branch' => $normalizedBranch,
                     'meta' => $chaperone->position ?: 'Pendamping Kontingen',
-                    'assigned_vehicle' => $assigned && $assigned->vehicle ? [
-                        'id' => $assigned->vehicle->id,
-                        'code' => $assigned->vehicle->code,
-                        'name' => $assigned->vehicle->name,
-                        'is_current' => $currentVehicleId !== null && $assigned->vehicle->id === $currentVehicleId,
-                    ] : null,
+                    'is_in_current_vehicle' => $isInCurrent,
+                    'assigned_vehicles' => $assignedVehicles,
+                    'assigned_vehicle' => $assignedVehicles[0] ?? null,
                 ]);
             }
         }
@@ -278,7 +414,8 @@ class PickupService
                     }
                 }
 
-                $assigned = $existingManifests->get(PickupManifest::TARGET_PARTICIPANT.':'.$np->id);
+                $group = $existingManifestsByTarget->get(PickupManifest::TARGET_PARTICIPANT.':'.$np->id, collect());
+                [$assignedVehicles, $isInCurrent] = $buildAssignedInfo($group);
 
                 $items->push([
                     'target_type' => PickupManifest::TARGET_PARTICIPANT,
@@ -289,12 +426,9 @@ class PickupService
                     'is_chaperone' => false,
                     'origin_branch' => $normalizedBranch,
                     'meta' => $meta,
-                    'assigned_vehicle' => $assigned && $assigned->vehicle ? [
-                        'id' => $assigned->vehicle->id,
-                        'code' => $assigned->vehicle->code,
-                        'name' => $assigned->vehicle->name,
-                        'is_current' => $currentVehicleId !== null && $assigned->vehicle->id === $currentVehicleId,
-                    ] : null,
+                    'is_in_current_vehicle' => $isInCurrent,
+                    'assigned_vehicles' => $assignedVehicles,
+                    'assigned_vehicle' => $assignedVehicles[0] ?? null,
                 ]);
             }
         }
@@ -323,18 +457,20 @@ class PickupService
 
     /**
      * Tambahkan satu atau beberapa Peserta/Pendamping terverifikasi ke kendaraan secara aman.
+     * Boleh menambahkan orang yang sudah terdaftar di kendaraan lain; hanya mencegah duplikat di kendaraan yang sama.
+     * Jika kendaraan memiliki sesi aktif, penumpang baru langsung ikut masuk ke sesi aktif tersebut sebagai pending.
      *
      * @param  array<int, array{target_type: string, target_id: int}>  $targets
      * @return array{added: int, skipped_same: int, conflicts: array<int, string>, rejected: array<int, string>}
      */
     public function assignPassengers(PickupVehicle $vehicle, array $targets, int $actorUserId): array
     {
-        return Cache::lock("pickup-assign:{$vehicle->event_year}", 10)->block(5, function () use ($vehicle, $targets, $actorUserId) {
+        return Cache::lock("pickup-vehicle:{$vehicle->id}", 10)->block(5, function () use ($vehicle, $targets, $actorUserId) {
             return DB::transaction(function () use ($vehicle, $targets, $actorUserId) {
                 $added = 0;
                 $skippedSame = 0;
-                $conflicts = [];
                 $rejected = [];
+                $createdManifests = new EloquentCollection;
 
                 foreach ($targets as $item) {
                     $targetType = (string) ($item['target_type'] ?? '');
@@ -354,26 +490,20 @@ class PickupService
                         continue;
                     }
 
-                    $existing = PickupManifest::query()
-                        ->with('vehicle:id,code,name')
-                        ->where('event_year', $vehicle->event_year)
+                    $existingInVehicle = PickupManifest::query()
+                        ->where('pickup_vehicle_id', $vehicle->id)
                         ->where('target_type', $targetType)
                         ->where('target_id', $targetId)
                         ->lockForUpdate()
                         ->first();
 
-                    if ($existing) {
-                        if ($existing->pickup_vehicle_id === $vehicle->id) {
-                            $skippedSame++;
-                        } else {
-                            $vehicleCode = $existing->vehicle?->code ?? '#'.$existing->pickup_vehicle_id;
-                            $conflicts[] = "{$displayName} sudah aktif di kendaraan {$vehicleCode}.";
-                        }
+                    if ($existingInVehicle) {
+                        $skippedSame++;
 
                         continue;
                     }
 
-                    PickupManifest::create([
+                    $manifest = PickupManifest::create([
                         'event_year' => $vehicle->event_year,
                         'pickup_vehicle_id' => $vehicle->id,
                         'target_type' => $targetType,
@@ -383,10 +513,22 @@ class PickupService
                         'added_by' => $actorUserId,
                     ]);
 
+                    $createdManifests->push($manifest);
                     $added++;
                 }
 
                 if ($added > 0) {
+                    $activeSession = PickupSession::query()
+                        ->where('pickup_vehicle_id', $vehicle->id)
+                        ->where('status', PickupSession::STATUS_ACTIVE)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($activeSession) {
+                        $this->syncManifestsIntoSession($activeSession, $createdManifests);
+                        $this->recalculateSessionCounts($activeSession);
+                    }
+
                     activity('pickup-manifest')
                         ->performedOn($vehicle)
                         ->causedBy($actorUserId)
@@ -401,7 +543,7 @@ class PickupService
                 return [
                     'added' => $added,
                     'skipped_same' => $skippedSame,
-                    'conflicts' => $conflicts,
+                    'conflicts' => [],
                     'rejected' => $rejected,
                 ];
             });
@@ -426,7 +568,19 @@ class PickupService
                     return $locked;
                 }
 
-                $fromCode = $locked->vehicle?->code ?? '#'.$locked->pickup_vehicle_id;
+                $alreadyOnTarget = PickupManifest::query()
+                    ->where('pickup_vehicle_id', $targetVehicle->id)
+                    ->where('target_type', $locked->target_type)
+                    ->where('target_id', $locked->target_id)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($alreadyOnTarget) {
+                    throw new \InvalidArgumentException("Penumpang ini sudah terdaftar di kendaraan tujuan {$targetVehicle->code}.");
+                }
+
+                $fromVehicleId = $locked->pickup_vehicle_id;
+                $fromCode = $locked->vehicle?->code ?? '#'.$fromVehicleId;
 
                 $payload = [
                     'pickup_vehicle_id' => $targetVehicle->id,
@@ -439,6 +593,40 @@ class PickupService
                 }
 
                 $locked->update($payload);
+
+                // Keluarkan dari sesi aktif kendaraan asal (riwayat sesi selesai tetap utuh)
+                $sourceActiveSession = PickupSession::query()
+                    ->where('pickup_vehicle_id', $fromVehicleId)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($sourceActiveSession) {
+                    PickupSessionItem::query()
+                        ->where('pickup_session_id', $sourceActiveSession->id)
+                        ->where(function ($q) use ($locked) {
+                            $q->where('pickup_manifest_id', $locked->id)
+                                ->orWhere(function ($q2) use ($locked) {
+                                    $q2->where('target_type', $locked->target_type)
+                                        ->where('target_id', $locked->target_id);
+                                });
+                        })
+                        ->delete();
+
+                    $this->recalculateSessionCounts($sourceActiveSession);
+                }
+
+                // Masukkan ke sesi aktif kendaraan tujuan bila sedang berjalan
+                $targetActiveSession = PickupSession::query()
+                    ->where('pickup_vehicle_id', $targetVehicle->id)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($targetActiveSession) {
+                    $this->syncManifestsIntoSession($targetActiveSession, new EloquentCollection([$locked]), true);
+                    $this->recalculateSessionCounts($targetActiveSession);
+                }
 
                 activity('pickup-manifest')
                     ->performedOn($locked)
@@ -456,8 +644,269 @@ class PickupService
         });
     }
 
+    public function removePassenger(PickupManifest $manifest, int $actorUserId): void
+    {
+        Cache::lock("pickup-vehicle:{$manifest->pickup_vehicle_id}", 10)->block(5, function () use ($manifest, $actorUserId) {
+            DB::transaction(function () use ($manifest, $actorUserId) {
+                $locked = PickupManifest::query()->with('vehicle:id,code')->lockForUpdate()->findOrFail($manifest->id);
+                $vehicle = $locked->vehicle;
+                $snapshot = $locked->toArray();
+
+                $activeSession = PickupSession::query()
+                    ->where('pickup_vehicle_id', $locked->pickup_vehicle_id)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($activeSession) {
+                    PickupSessionItem::query()
+                        ->where('pickup_session_id', $activeSession->id)
+                        ->where('pickup_manifest_id', $locked->id)
+                        ->delete();
+                }
+
+                $locked->delete();
+
+                if ($activeSession) {
+                    $this->recalculateSessionCounts($activeSession);
+                }
+
+                if ($vehicle) {
+                    activity('pickup-manifest')
+                        ->performedOn($vehicle)
+                        ->causedBy($actorUserId)
+                        ->event('removed')
+                        ->withProperties([
+                            'vehicle_code' => $vehicle->code,
+                            'removed_manifest' => $snapshot,
+                        ])
+                        ->log("Menghapus 1 penumpang dari manifest kendaraan {$vehicle->code}");
+                }
+            });
+        });
+    }
+
+    /**
+     * Mulai sesi perjalanan baru pada kendaraan.
+     * Semua penumpang di kendaraan otomatis dimulai dari status Belum Dijemput (pending).
+     */
+    public function startSession(
+        PickupVehicle $vehicle,
+        string $routeLabel,
+        int $actorUserId,
+        ?string $notes = null
+    ): PickupSession {
+        $cleanRoute = trim($routeLabel);
+        if ($cleanRoute === '') {
+            throw new \InvalidArgumentException('Rute atau tujuan perjalanan wajib diisi.');
+        }
+
+        return Cache::lock("pickup-vehicle:{$vehicle->id}", 10)->block(5, function () use ($vehicle, $cleanRoute, $actorUserId, $notes) {
+            return DB::transaction(function () use ($vehicle, $cleanRoute, $actorUserId, $notes) {
+                $existingActive = PickupSession::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingActive) {
+                    throw new \InvalidArgumentException("Sesi #{$existingActive->session_number} ({$existingActive->route_label}) masih berlangsung. Selesaikan sesi aktif terlebih dahulu.");
+                }
+
+                $manifests = PickupManifest::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($manifests->isEmpty()) {
+                    throw new \InvalidArgumentException('Belum ada penumpang pada kendaraan ini. Hubungi Admin untuk mengisi manifest terlebih dahulu.');
+                }
+
+                // Reset status live manifest menjadi Belum Dijemput untuk sesi baru
+                PickupManifest::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->update([
+                        'status' => PickupManifest::STATUS_PENDING,
+                        'checked_in_at' => null,
+                        'checked_in_by' => null,
+                        'notes' => null,
+                    ]);
+
+                $manifests = PickupManifest::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->get();
+
+                $now = Carbon::now('Asia/Jakarta');
+                $sessionDate = $now->toDateString();
+
+                $maxNumber = (int) (PickupSession::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->whereDate('session_date', $sessionDate)
+                    ->max('session_number') ?? 0);
+
+                $session = PickupSession::create([
+                    'event_year' => $vehicle->event_year,
+                    'pickup_vehicle_id' => $vehicle->id,
+                    'session_date' => $sessionDate,
+                    'session_number' => $maxNumber + 1,
+                    'route_label' => $cleanRoute,
+                    'status' => PickupSession::STATUS_ACTIVE,
+                    'started_at' => $now,
+                    'started_by' => $actorUserId,
+                    'notes' => $this->nullableTrim($notes),
+                ]);
+
+                $this->syncManifestsIntoSession($session, $manifests);
+                $this->recalculateSessionCounts($session);
+
+                activity('pickup-session')
+                    ->performedOn($session)
+                    ->causedBy($actorUserId)
+                    ->event('started')
+                    ->withProperties([
+                        'vehicle_code' => $vehicle->code,
+                        'session_date' => $sessionDate,
+                        'session_number' => $session->session_number,
+                        'route_label' => $cleanRoute,
+                        'total_count' => $session->total_count,
+                    ])
+                    ->log("Memulai Sesi #{$session->session_number} kendaraan {$vehicle->code}: {$cleanRoute}");
+
+                return $session->fresh();
+            });
+        });
+    }
+
+    /**
+     * Selesaikan & kunci sesi perjalanan yang sedang berlangsung.
+     */
+    public function completeSession(
+        PickupSession $session,
+        int $actorUserId,
+        ?string $notes = null
+    ): PickupSession {
+        return Cache::lock("pickup-vehicle:{$session->pickup_vehicle_id}", 10)->block(5, function () use ($session, $actorUserId, $notes) {
+            return DB::transaction(function () use ($session, $actorUserId, $notes) {
+                $locked = PickupSession::query()
+                    ->with('vehicle:id,code')
+                    ->lockForUpdate()
+                    ->findOrFail($session->id);
+
+                if ($locked->status === PickupSession::STATUS_COMPLETED) {
+                    return $locked;
+                }
+
+                $this->recalculateSessionCounts($locked);
+
+                $now = Carbon::now('Asia/Jakarta');
+                $cleanNotes = $this->nullableTrim($notes);
+
+                $locked->update([
+                    'status' => PickupSession::STATUS_COMPLETED,
+                    'completed_at' => $now,
+                    'completed_by' => $actorUserId,
+                    'notes' => $cleanNotes ?? $locked->notes,
+                ]);
+
+                activity('pickup-session')
+                    ->performedOn($locked)
+                    ->causedBy($actorUserId)
+                    ->event('completed')
+                    ->withProperties([
+                        'vehicle_code' => $locked->vehicle?->code,
+                        'session_number' => $locked->session_number,
+                        'route_label' => $locked->route_label,
+                        'total_count' => $locked->total_count,
+                        'boarded_count' => $locked->boarded_count,
+                        'self_departure_count' => $locked->self_departure_count,
+                        'pending_count' => $locked->pending_count,
+                        'completion_rate' => $locked->completion_rate,
+                    ])
+                    ->log("Menyelesaikan Sesi #{$locked->session_number} kendaraan {$locked->vehicle?->code} ({$locked->completion_rate}%)");
+
+                return $locked->fresh();
+            });
+        });
+    }
+
+    /**
+     * Buka kembali sesi yang sudah selesai (khusus Administrator).
+     */
+    public function reopenSession(PickupSession $session, int $actorUserId): PickupSession
+    {
+        return Cache::lock("pickup-vehicle:{$session->pickup_vehicle_id}", 10)->block(5, function () use ($session, $actorUserId) {
+            return DB::transaction(function () use ($session, $actorUserId) {
+                $locked = PickupSession::query()
+                    ->with('vehicle:id,code')
+                    ->lockForUpdate()
+                    ->findOrFail($session->id);
+
+                if ($locked->status === PickupSession::STATUS_ACTIVE) {
+                    return $locked;
+                }
+
+                $otherActive = PickupSession::query()
+                    ->where('pickup_vehicle_id', $locked->pickup_vehicle_id)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->where('id', '!=', $locked->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($otherActive) {
+                    throw new \InvalidArgumentException("Kendaraan ini sedang memiliki Sesi #{$otherActive->session_number} yang masih aktif. Selesaikan sesi aktif tersebut sebelum membuka kembali sesi lama.");
+                }
+
+                $locked->update([
+                    'status' => PickupSession::STATUS_ACTIVE,
+                    'completed_at' => null,
+                    'completed_by' => null,
+                ]);
+
+                // Sinkronkan status manifest aktif dengan item sesi yang dibuka kembali
+                $items = PickupSessionItem::query()
+                    ->where('pickup_session_id', $locked->id)
+                    ->get();
+
+                foreach ($items as $item) {
+                    $manifestQuery = PickupManifest::query()
+                        ->where('pickup_vehicle_id', $locked->pickup_vehicle_id);
+
+                    if ($item->pickup_manifest_id) {
+                        $manifestQuery->where('id', $item->pickup_manifest_id);
+                    } else {
+                        $manifestQuery->where('target_type', $item->target_type)
+                            ->where('target_id', $item->target_id);
+                    }
+
+                    $manifestQuery->update([
+                        'status' => $item->status,
+                        'checked_in_at' => $item->checked_in_at,
+                        'checked_in_by' => $item->checked_in_by,
+                        'notes' => $item->notes,
+                    ]);
+                }
+
+                $this->recalculateSessionCounts($locked);
+
+                activity('pickup-session')
+                    ->performedOn($locked)
+                    ->causedBy($actorUserId)
+                    ->event('reopened')
+                    ->withProperties([
+                        'vehicle_code' => $locked->vehicle?->code,
+                        'session_number' => $locked->session_number,
+                    ])
+                    ->log("Membuka kembali Sesi #{$locked->session_number} kendaraan {$locked->vehicle?->code}");
+
+                return $locked->fresh();
+            });
+        });
+    }
+
     /**
      * Perbarui status checklist penumpang di kendaraan (strict scope anti-IDOR & idempoten).
+     * Selalu menyinkronkan sesi aktif jika tersedia; bila kendaraan belum pernah memiliki sesi sama sekali,
+     * otomatis memulai Sesi #1. Bila sesi sebelumnya sudah selesai, mewajibkan memulai sesi baru.
      *
      * @param  array<int, int>  $manifestIds
      * @return array{updated: int, unchanged: int, status: string}
@@ -467,7 +916,8 @@ class PickupService
         array $manifestIds,
         string $status,
         int $actorUserId,
-        ?string $notes = null
+        ?string $notes = null,
+        bool $requireActiveOrFresh = true
     ): array {
         $cleanIds = collect($manifestIds)->map(fn ($id) => (int) $id)->filter(fn ($id) => $id > 0)->unique()->values()->all();
 
@@ -479,8 +929,26 @@ class PickupService
             ];
         }
 
-        return Cache::lock("pickup-vehicle:{$vehicle->id}", 10)->block(5, function () use ($vehicle, $cleanIds, $status, $actorUserId, $notes) {
-            return DB::transaction(function () use ($vehicle, $cleanIds, $status, $actorUserId, $notes) {
+        return Cache::lock("pickup-vehicle:{$vehicle->id}", 10)->block(5, function () use ($vehicle, $cleanIds, $status, $actorUserId, $notes, $requireActiveOrFresh) {
+            return DB::transaction(function () use ($vehicle, $cleanIds, $status, $actorUserId, $notes, $requireActiveOrFresh) {
+                $activeSession = PickupSession::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $activeSession && $requireActiveOrFresh) {
+                    $hasPastSession = PickupSession::query()
+                        ->where('pickup_vehicle_id', $vehicle->id)
+                        ->exists();
+
+                    if ($hasPastSession) {
+                        throw new \InvalidArgumentException('Sesi sebelumnya sudah selesai. Klik "Mulai Sesi Baru" terlebih dahulu sebelum melakukan absensi perjalanan berikutnya.');
+                    }
+
+                    $activeSession = $this->createAutoInitialSession($vehicle, $actorUserId);
+                }
+
                 $rows = PickupManifest::query()
                     ->where('pickup_vehicle_id', $vehicle->id)
                     ->whereIn('id', $cleanIds)
@@ -494,7 +962,13 @@ class PickupService
                 foreach ($rows as $row) {
                     if ($row->status === $status) {
                         if ($notes !== null && trim($notes) !== (string) $row->notes) {
-                            $row->update(['notes' => trim($notes) !== '' ? trim($notes) : null]);
+                            $cleanNote = trim($notes) !== '' ? trim($notes) : null;
+                            $row->update(['notes' => $cleanNote]);
+
+                            if ($activeSession) {
+                                $this->updateSessionItemByManifest($activeSession, $row, ['notes' => $cleanNote]);
+                            }
+
                             $updated++;
                         } else {
                             $unchanged++;
@@ -503,23 +977,35 @@ class PickupService
                         continue;
                     }
 
+                    $cleanNote = $notes !== null ? (trim($notes) !== '' ? trim($notes) : null) : $row->notes;
+
                     if ($status === PickupManifest::STATUS_PENDING) {
-                        $row->update([
+                        $payload = [
                             'status' => PickupManifest::STATUS_PENDING,
                             'checked_in_at' => null,
                             'checked_in_by' => null,
-                            'notes' => $notes !== null ? (trim($notes) !== '' ? trim($notes) : null) : $row->notes,
-                        ]);
+                            'notes' => $cleanNote,
+                        ];
                     } else {
-                        $row->update([
+                        $payload = [
                             'status' => $status,
                             'checked_in_at' => $now,
                             'checked_in_by' => $actorUserId,
-                            'notes' => $notes !== null ? (trim($notes) !== '' ? trim($notes) : null) : $row->notes,
-                        ]);
+                            'notes' => $cleanNote,
+                        ];
+                    }
+
+                    $row->update($payload);
+
+                    if ($activeSession) {
+                        $this->updateSessionItemByManifest($activeSession, $row, $payload);
                     }
 
                     $updated++;
+                }
+
+                if ($activeSession && $updated > 0) {
+                    $this->recalculateSessionCounts($activeSession);
                 }
 
                 if ($updated > 0) {
@@ -530,6 +1016,7 @@ class PickupService
                         ->event('status-updated')
                         ->withProperties([
                             'vehicle_code' => $vehicle->code,
+                            'pickup_session_id' => $activeSession?->id,
                             'manifest_ids' => $rows->pluck('id')->all(),
                             'status' => $status,
                             'updated_count' => $updated,
@@ -547,7 +1034,193 @@ class PickupService
     }
 
     /**
+     * Bulk Undo / Reset status penumpang pada manifest kendaraan (khusus Administrator).
+     *
+     * @param  array<int, int>  $manifestIds
+     * @return array{undone: int, already_pending: int}
+     */
+    public function bulkUndoVehicleManifests(
+        PickupVehicle $vehicle,
+        array $manifestIds,
+        int $actorUserId,
+        ?string $notes = null
+    ): array {
+        $cleanIds = collect($manifestIds)->map(fn ($id) => (int) $id)->filter(fn ($id) => $id > 0)->unique()->values()->all();
+
+        if (empty($cleanIds)) {
+            return ['undone' => 0, 'already_pending' => 0];
+        }
+
+        return Cache::lock("pickup-vehicle:{$vehicle->id}", 10)->block(5, function () use ($vehicle, $cleanIds, $actorUserId, $notes) {
+            return DB::transaction(function () use ($vehicle, $cleanIds, $actorUserId, $notes) {
+                $rows = PickupManifest::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->whereIn('id', $cleanIds)
+                    ->lockForUpdate()
+                    ->get();
+
+                $activeSession = PickupSession::query()
+                    ->where('pickup_vehicle_id', $vehicle->id)
+                    ->where('status', PickupSession::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                $undone = 0;
+                $alreadyPending = 0;
+                $undoneIds = [];
+                $cleanNote = $this->nullableTrim($notes);
+
+                foreach ($rows as $row) {
+                    if ($row->status === PickupManifest::STATUS_PENDING) {
+                        $alreadyPending++;
+
+                        continue;
+                    }
+
+                    $payload = [
+                        'status' => PickupManifest::STATUS_PENDING,
+                        'checked_in_at' => null,
+                        'checked_in_by' => null,
+                        'notes' => $cleanNote ?? $row->notes,
+                    ];
+
+                    $row->update($payload);
+
+                    if ($activeSession) {
+                        $this->updateSessionItemByManifest($activeSession, $row, $payload);
+                    }
+
+                    $undoneIds[] = $row->id;
+                    $undone++;
+                }
+
+                if ($activeSession && $undone > 0) {
+                    $this->recalculateSessionCounts($activeSession);
+                }
+
+                if ($undone > 0) {
+                    activity('pickup-manifest')
+                        ->performedOn($vehicle)
+                        ->causedBy($actorUserId)
+                        ->event('bulk-undo-status')
+                        ->withProperties([
+                            'vehicle_code' => $vehicle->code,
+                            'pickup_session_id' => $activeSession?->id,
+                            'manifest_ids' => $undoneIds,
+                            'undone_count' => $undone,
+                            'notes' => $cleanNote,
+                        ])
+                        ->log("Admin melakukan Bulk Undo {$undone} penumpang pada kendaraan {$vehicle->code} ke Belum Dijemput");
+                }
+
+                return [
+                    'undone' => $undone,
+                    'already_pending' => $alreadyPending,
+                ];
+            });
+        });
+    }
+
+    /**
+     * Bulk Undo / Reset status item penumpang pada sesi perjalanan tertentu (khusus Administrator).
+     *
+     * @param  array<int, int>  $sessionItemIds
+     * @return array{undone: int, already_pending: int}
+     */
+    public function bulkUndoSessionItems(
+        PickupSession $session,
+        array $sessionItemIds,
+        int $actorUserId,
+        ?string $notes = null
+    ): array {
+        $cleanIds = collect($sessionItemIds)->map(fn ($id) => (int) $id)->filter(fn ($id) => $id > 0)->unique()->values()->all();
+
+        if (empty($cleanIds)) {
+            return ['undone' => 0, 'already_pending' => 0];
+        }
+
+        return Cache::lock("pickup-vehicle:{$session->pickup_vehicle_id}", 10)->block(5, function () use ($session, $cleanIds, $actorUserId, $notes) {
+            return DB::transaction(function () use ($session, $cleanIds, $actorUserId, $notes) {
+                $lockedSession = PickupSession::query()
+                    ->with('vehicle:id,code')
+                    ->lockForUpdate()
+                    ->findOrFail($session->id);
+
+                $items = PickupSessionItem::query()
+                    ->where('pickup_session_id', $lockedSession->id)
+                    ->whereIn('id', $cleanIds)
+                    ->lockForUpdate()
+                    ->get();
+
+                $undone = 0;
+                $alreadyPending = 0;
+                $undoneItemIds = [];
+                $cleanNote = $this->nullableTrim($notes);
+                $isActive = $lockedSession->status === PickupSession::STATUS_ACTIVE;
+
+                foreach ($items as $item) {
+                    if ($item->status === PickupManifest::STATUS_PENDING) {
+                        $alreadyPending++;
+
+                        continue;
+                    }
+
+                    $payload = [
+                        'status' => PickupManifest::STATUS_PENDING,
+                        'checked_in_at' => null,
+                        'checked_in_by' => null,
+                        'notes' => $cleanNote ?? $item->notes,
+                    ];
+
+                    $item->update($payload);
+
+                    if ($isActive) {
+                        $manifestQuery = PickupManifest::query()
+                            ->where('pickup_vehicle_id', $lockedSession->pickup_vehicle_id);
+
+                        if ($item->pickup_manifest_id) {
+                            $manifestQuery->where('id', $item->pickup_manifest_id);
+                        } else {
+                            $manifestQuery->where('target_type', $item->target_type)
+                                ->where('target_id', $item->target_id);
+                        }
+
+                        $manifestQuery->update($payload);
+                    }
+
+                    $undoneItemIds[] = $item->id;
+                    $undone++;
+                }
+
+                if ($undone > 0) {
+                    $this->recalculateSessionCounts($lockedSession);
+
+                    activity('pickup-session')
+                        ->performedOn($lockedSession)
+                        ->causedBy($actorUserId)
+                        ->event('bulk-undo-status')
+                        ->withProperties([
+                            'vehicle_code' => $lockedSession->vehicle?->code,
+                            'session_number' => $lockedSession->session_number,
+                            'route_label' => $lockedSession->route_label,
+                            'item_ids' => $undoneItemIds,
+                            'undone_count' => $undone,
+                            'notes' => $cleanNote,
+                        ])
+                        ->log("Admin melakukan Bulk Undo {$undone} penumpang pada Sesi #{$lockedSession->session_number} ({$lockedSession->vehicle?->code})");
+                }
+
+                return [
+                    'undone' => $undone,
+                    'already_pending' => $alreadyPending,
+                ];
+            });
+        });
+    }
+
+    /**
      * Scan QR / input kode peserta (NO.OMQ-*) atau pendamping (OFF-*) pada portal PJ Driver.
+     * Mendukung multi-kendaraan: mencocokkan langsung ke manifest kendaraan yang sedang dibuka PJ Driver.
      *
      * @return array{ok: bool, state: string, message: string, item?: array<string, mixed>}
      */
@@ -560,6 +1233,19 @@ class PickupService
                 'ok' => false,
                 'state' => 'invalid_input',
                 'message' => 'Kode QR atau nomor registrasi tidak boleh kosong.',
+            ];
+        }
+
+        $hasActiveSession = PickupSession::query()
+            ->where('pickup_vehicle_id', $vehicle->id)
+            ->where('status', PickupSession::STATUS_ACTIVE)
+            ->exists();
+
+        if (! $hasActiveSession && PickupSession::query()->where('pickup_vehicle_id', $vehicle->id)->exists()) {
+            return [
+                'ok' => false,
+                'state' => 'no_active_session',
+                'message' => 'Sesi sebelumnya sudah selesai. Klik "Mulai Sesi Baru" terlebih dahulu sebelum melakukan scan QR.',
             ];
         }
 
@@ -582,28 +1268,37 @@ class PickupService
         }
 
         $manifest = PickupManifest::query()
-            ->with('vehicle:id,code,name')
-            ->where('event_year', $vehicle->event_year)
+            ->where('pickup_vehicle_id', $vehicle->id)
             ->where('target_type', $target['target_type'])
             ->where('target_id', $target['target_id'])
             ->first();
 
         if (! $manifest) {
+            $otherVehicles = PickupManifest::query()
+                ->with('vehicle:id,code,name')
+                ->where('event_year', $vehicle->event_year)
+                ->where('target_type', $target['target_type'])
+                ->where('target_id', $target['target_id'])
+                ->get()
+                ->map(fn (PickupManifest $m) => $m->vehicle?->code)
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($otherVehicles->isNotEmpty()) {
+                $codesText = $otherVehicles->implode(', ');
+
+                return [
+                    'ok' => false,
+                    'state' => 'wrong_vehicle',
+                    'message' => "{$target['name']} ({$target['code']}) terdaftar di kendaraan {$codesText}, bukan di {$vehicle->code}. Hubungi Admin bila perlu ditambahkan atau dipindahkan.",
+                ];
+            }
+
             return [
                 'ok' => false,
                 'state' => 'not_assigned',
                 'message' => "{$target['name']} ({$target['code']}) belum terdaftar di manifest kendaraan mana pun.",
-            ];
-        }
-
-        if ($manifest->pickup_vehicle_id !== $vehicle->id) {
-            $otherCode = $manifest->vehicle?->code ?? '#'.$manifest->pickup_vehicle_id;
-            $otherName = $manifest->vehicle?->name ? " ({$manifest->vehicle->name})" : '';
-
-            return [
-                'ok' => false,
-                'state' => 'wrong_vehicle',
-                'message' => "{$target['name']} ({$target['code']}) terdaftar di kendaraan {$otherCode}{$otherName}, bukan di {$vehicle->code}. Hubungi Admin bila perlu pindah kendaraan.",
             ];
         }
 
@@ -675,11 +1370,139 @@ class PickupService
         return 'OFF-'.str_pad((string) $chaperoneId, 5, '0', STR_PAD_LEFT);
     }
 
+    private function createAutoInitialSession(PickupVehicle $vehicle, int $actorUserId): PickupSession
+    {
+        $now = Carbon::now('Asia/Jakarta');
+        $sessionDate = $now->toDateString();
+        $manifests = PickupManifest::query()
+            ->where('pickup_vehicle_id', $vehicle->id)
+            ->get();
+
+        $session = PickupSession::create([
+            'event_year' => $vehicle->event_year,
+            'pickup_vehicle_id' => $vehicle->id,
+            'session_date' => $sessionDate,
+            'session_number' => 1,
+            'route_label' => $vehicle->name ?: "Perjalanan {$vehicle->code}",
+            'status' => PickupSession::STATUS_ACTIVE,
+            'started_at' => $now,
+            'started_by' => $actorUserId,
+        ]);
+
+        $this->syncManifestsIntoSession($session, $manifests, true);
+        $this->recalculateSessionCounts($session);
+
+        return $session;
+    }
+
+    /**
+     * @param  EloquentCollection<int, PickupManifest>|Collection<int, PickupManifest>  $manifests
+     */
+    private function syncManifestsIntoSession(PickupSession $session, Collection $manifests, bool $preserveStatus = false): void
+    {
+        if ($manifests->isEmpty()) {
+            return;
+        }
+
+        $formatted = collect($this->formatManifestItems($manifests))->keyBy('id');
+
+        foreach ($manifests as $manifest) {
+            $info = $formatted->get($manifest->id);
+            if (! $info) {
+                continue;
+            }
+
+            $status = $preserveStatus ? $manifest->status : PickupManifest::STATUS_PENDING;
+
+            PickupSessionItem::updateOrCreate(
+                [
+                    'pickup_session_id' => $session->id,
+                    'target_type' => $manifest->target_type,
+                    'target_id' => $manifest->target_id,
+                ],
+                [
+                    'pickup_manifest_id' => $manifest->id,
+                    'origin_branch' => $info['origin_branch'],
+                    'passenger_code' => $info['code'],
+                    'passenger_name' => $info['name'],
+                    'role_badge' => $info['role_badge'],
+                    'meta' => $info['meta'],
+                    'emergency_phone' => $info['emergency_phone'],
+                    'status' => $status,
+                    'checked_in_at' => $preserveStatus ? $manifest->checked_in_at : null,
+                    'checked_in_by' => $preserveStatus ? $manifest->checked_in_by : null,
+                    'notes' => $preserveStatus ? $manifest->notes : null,
+                ]
+            );
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function updateSessionItemByManifest(PickupSession $session, PickupManifest $manifest, array $payload): void
+    {
+        $updated = PickupSessionItem::query()
+            ->where('pickup_session_id', $session->id)
+            ->where(function ($q) use ($manifest) {
+                $q->where('pickup_manifest_id', $manifest->id)
+                    ->orWhere(function ($q2) use ($manifest) {
+                        $q2->where('target_type', $manifest->target_type)
+                            ->where('target_id', $manifest->target_id);
+                    });
+            })
+            ->update($payload);
+
+        if ($updated === 0) {
+            $this->syncManifestsIntoSession($session, new EloquentCollection([$manifest]), true);
+        }
+    }
+
+    public function recalculateSessionCounts(PickupSession $session): void
+    {
+        $agg = PickupSessionItem::query()
+            ->where('pickup_session_id', $session->id)
+            ->selectRaw(
+                'COUNT(*) as total,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as boarded,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as self_departure,
+                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending',
+                [
+                    PickupManifest::STATUS_BOARDED,
+                    PickupManifest::STATUS_SELF_DEPARTURE,
+                    PickupManifest::STATUS_PENDING,
+                ]
+            )
+            ->first();
+
+        $total = (int) ($agg?->total ?? 0);
+        $boarded = (int) ($agg?->boarded ?? 0);
+        $selfDeparture = (int) ($agg?->self_departure ?? 0);
+        $pending = (int) ($agg?->pending ?? 0);
+        $completedCount = $boarded + $selfDeparture;
+        $rate = $total > 0 ? round(($completedCount / $total) * 100, 2) : 0.0;
+
+        $session->update([
+            'total_count' => $total,
+            'boarded_count' => $boarded,
+            'self_departure_count' => $selfDeparture,
+            'pending_count' => $pending,
+            'completion_rate' => $rate,
+        ]);
+    }
+
     private function normalizeBranch(?string $branch): string
     {
         $trimmed = trim((string) $branch);
 
         return $trimmed !== '' ? $trimmed : 'Lainnya';
+    }
+
+    private function nullableTrim(?string $value): ?string
+    {
+        $trimmed = trim((string) $value);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     /**

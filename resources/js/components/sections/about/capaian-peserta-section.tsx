@@ -1,37 +1,20 @@
+import {
+    formatStatNumber,
+    getHeroStats,
+} from '@/components/marketing/hero-stats';
 import { SectionHeader } from '@/components/marketing/marketing-components';
+import { usePage } from '@inertiajs/react';
 import {
     Award,
     BookOpenCheck,
     GraduationCap,
-    MapPin,
+    HandHeart,
     Sparkles,
     Trophy,
     Users,
 } from 'lucide-react';
 
-const stats = [
-    {
-        icon: Users,
-        value: '3.500+',
-        label: 'Peserta setiap tahun',
-        text: 'Anak yatim dan dhuafa mengikuti OMATIQ dari berbagai daerah di Indonesia.',
-        color: '#17524A',
-    },
-    {
-        icon: MapPin,
-        value: '50+',
-        label: 'Kota dan kabupaten',
-        text: 'Jangkauan peserta berasal dari puluhan wilayah binaan dan mitra Yatim Mandiri.',
-        color: '#17524A',
-    },
-    {
-        icon: Trophy,
-        value: '10',
-        label: 'Tahun perjalanan',
-        text: 'Satu dekade OMATIQ menyalakan mimpi, prestasi, dan pengalaman belajar.',
-        color: '#8B5CF6',
-    },
-];
+const statIcons = [Users, Trophy, GraduationCap, HandHeart, Sparkles];
 
 const achievements = [
     {
@@ -57,6 +40,10 @@ const achievements = [
 ];
 
 export function CapaianPesertaSection() {
+    const heroStats = usePage<{ heroStats?: Record<string, number> }>().props
+        .heroStats;
+    const statCards = getHeroStats(heroStats);
+
     return (
         <section className="bg-white px-5 py-16 lg:px-8">
             <div className="mx-auto max-w-7xl">
@@ -66,29 +53,27 @@ export function CapaianPesertaSection() {
                     description="Selama 10 tahun penyelenggaraan, OMATIQ tidak hanya mencetak juara. OMATIQ menghadirkan pengalaman hidup yang membangun harapan, mimpi, dan semangat baru."
                 />
 
-                <div className="mt-10 grid gap-5 md:grid-cols-3">
-                    {stats.map((item) => (
-                        <div
-                            key={item.label}
-                            className="rounded-3xl bg-[#F8FAFC] p-6 ring-1 ring-slate-100 transition hover:-translate-y-1 hover:bg-white hover:shadow-xl"
-                        >
-                            <span
-                                className="flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg"
-                                style={{ backgroundColor: item.color }}
+                <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    {statCards.map((item, index) => {
+                        const Icon = statIcons[index] ?? Users;
+
+                        return (
+                            <div
+                                key={item.label}
+                                className="rounded-3xl bg-[#F8FAFC] p-5 ring-1 ring-slate-100 transition hover:-translate-y-1 hover:bg-white hover:shadow-xl"
                             >
-                                <item.icon className="h-6 w-6" />
-                            </span>
-                            <p className="mt-6 text-4xl font-black text-[#1E293B]">
-                                {item.value}
-                            </p>
-                            <p className="mt-2 text-sm font-black text-[#17524A]">
-                                {item.label}
-                            </p>
-                            <p className="mt-3 text-sm leading-7 text-[#64748B]">
-                                {item.text}
-                            </p>
-                        </div>
-                    ))}
+                                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#17524A]/10 text-[#17524A]">
+                                    <Icon className="h-5 w-5" />
+                                </span>
+                                <p className="mt-5 text-3xl font-black text-[#1E293B] tabular-nums sm:text-4xl">
+                                    {formatStatNumber(item.value)}
+                                </p>
+                                <p className="mt-2 text-sm font-black text-[#17524A]">
+                                    {item.label}
+                                </p>
+                            </div>
+                        );
+                    })}
                 </div>
 
                 <div className="mt-8 grid gap-4 md:grid-cols-2">

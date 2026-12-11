@@ -9,27 +9,27 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePage } from '@inertiajs/react';
-import {
-    buildWhatsappUrl,
-    parseWhatsappContacts,
-} from '@/utils/whatsapp';
+import { buildWhatsappUrl, parseWhatsappContacts } from '@/utils/whatsapp';
 import {
     FaFacebook,
     FaInstagram,
-    FaLinkedin,
-    FaTwitter,
     FaWhatsapp,
 } from 'react-icons/fa6';
 
 export const HomeFooterComponent = () => {
     const { settings } = usePage<any>().props;
 
-    const address = settings?.address || 'Jakarta, Indonesia';
+    const address =
+        settings?.address ||
+        'Jalan Raya Jambangan 70, Surabaya, Jawa Timur, Indonesia';
     const phone = settings?.phone || '+62 812 0000 2026';
     const email = settings?.email || 'hello@omatiq.id';
 
     const contacts = useMemo(
-        () => parseWhatsappContacts(settings?.social?.whatsapp || settings?.whatsapp),
+        () =>
+            parseWhatsappContacts(
+                settings?.social?.whatsapp || settings?.whatsapp,
+            ),
         [settings?.social?.whatsapp, settings?.whatsapp],
     );
 
@@ -73,16 +73,16 @@ export const HomeFooterComponent = () => {
                                         ? `https://instagram.com/${settings.social.instagram}`
                                         : '#',
                                 },
-                                {
-                                    Icon: FaTwitter,
-                                    href: settings?.social?.twitter
-                                        ? `https://x.com/${settings.social.twitter}`
-                                        : '#',
-                                },
-                                {
-                                    Icon: FaLinkedin,
-                                    href: '#',
-                                },
+                                // {
+                                //     Icon: FaTwitter,
+                                //     href: settings?.social?.twitter
+                                //         ? `https://x.com/${settings.social.twitter}`
+                                //         : '#',
+                                // },
+                                // {
+                                //     Icon: FaLinkedin,
+                                //     href: '#',
+                                // },
                             ].map(({ Icon, href }, index) => (
                                 <a
                                     key={index}
@@ -129,10 +129,14 @@ export const HomeFooterComponent = () => {
                         </h3>
                         <ul className="space-y-3.5 text-sm text-white/80">
                             {[
-                                { label: 'Olimpiade Al-Quran', href: '/olimpiade' },
-                                { label: 'Olimpiade Matematika', href: '/olimpiade' },
-                                { label: 'Try Out Nasional', href: '/jadwal' },
-                                { label: 'Kelas Persiapan', href: '/jadwal' },
+                                {
+                                    label: 'Olimpiade Al-Quran',
+                                    href: '/olimpiade',
+                                },
+                                {
+                                    label: 'Olimpiade Matematika',
+                                    href: '/olimpiade',
+                                },
                                 { label: 'Final Nasional', href: '/jadwal' },
                             ].map((item) => (
                                 <li key={item.label}>
@@ -167,7 +171,9 @@ export const HomeFooterComponent = () => {
                                 />
                                 <a
                                     href={phoneLink}
-                                    target={primaryContact ? '_blank' : undefined}
+                                    target={
+                                        primaryContact ? '_blank' : undefined
+                                    }
                                     rel="noopener noreferrer"
                                     className="transition hover:text-white"
                                 >
@@ -196,7 +202,7 @@ export const HomeFooterComponent = () => {
                                 <input
                                     type="email"
                                     placeholder="Email Anda"
-                                    className="w-full bg-[#F1F5F9] px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:bg-white"
+                                    className="w-full bg-[#F1F5F9] px-4 py-3 text-sm text-slate-800 transition outline-none placeholder:text-slate-400 focus:bg-white"
                                 />
                                 <button
                                     type="button"
@@ -217,10 +223,16 @@ export const HomeFooterComponent = () => {
                         reserved.
                     </p>
                     <div className="flex flex-wrap gap-4 sm:gap-6">
-                        <a href="#" className="transition hover:text-white">
+                        <a
+                            href="/kebijakan-privasi"
+                            className="transition hover:text-white"
+                        >
                             Privacy Policy
                         </a>
-                        <a href="#" className="transition hover:text-white">
+                        <a
+                            href="/syarat-ketentuan"
+                            className="transition hover:text-white"
+                        >
                             Terms & Conditions
                         </a>
                     </div>
@@ -237,7 +249,10 @@ export const FloatingButtonSection = () => {
     const popoverRef = useRef<HTMLDivElement>(null);
 
     const contacts = useMemo(
-        () => parseWhatsappContacts(settings?.social?.whatsapp || settings?.whatsapp),
+        () =>
+            parseWhatsappContacts(
+                settings?.social?.whatsapp || settings?.whatsapp,
+            ),
         [settings?.social?.whatsapp, settings?.whatsapp],
     );
 
@@ -298,7 +313,7 @@ export const FloatingButtonSection = () => {
         >
             {/* Multi-Admin Popover Card */}
             {showContactModal && contacts.length > 1 && (
-                <div className="animate-in fade-in slide-in-from-bottom-4 mb-2 w-80 max-w-[calc(100vw-2rem)] rounded-3xl border border-slate-200/80 bg-white p-4 shadow-2xl transition-all duration-300 dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-2 w-80 max-w-[calc(100vw-2rem)] animate-in rounded-3xl border border-slate-200/80 bg-white p-4 shadow-2xl transition-all duration-300 fade-in slide-in-from-bottom-4 dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
                         <div className="flex items-center gap-2.5">
                             <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -330,7 +345,7 @@ export const FloatingButtonSection = () => {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={() => setShowContactModal(false)}
-                                className="hover:shadow-xs group flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 transition-all hover:border-emerald-500/30 hover:bg-emerald-50/50 dark:border-slate-800/80 dark:bg-slate-800/40 dark:hover:border-emerald-500/30 dark:hover:bg-emerald-950/20"
+                                className="group flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 transition-all hover:border-emerald-500/30 hover:bg-emerald-50/50 hover:shadow-xs dark:border-slate-800/80 dark:bg-slate-800/40 dark:hover:border-emerald-500/30 dark:hover:bg-emerald-950/20"
                             >
                                 <div className="min-w-0 pr-2">
                                     <p className="text-xs font-bold text-slate-800 group-hover:text-emerald-700 dark:text-slate-200 dark:group-hover:text-emerald-400">
@@ -364,7 +379,9 @@ export const FloatingButtonSection = () => {
                 <a
                     href={directWhatsappUrl}
                     target={contacts.length > 1 ? undefined : '_blank'}
-                    rel={contacts.length > 1 ? undefined : 'noopener noreferrer'}
+                    rel={
+                        contacts.length > 1 ? undefined : 'noopener noreferrer'
+                    }
                     onClick={handleWhatsappClick}
                     className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-emerald-600 sm:h-14 sm:w-14"
                     aria-label="Kontak WhatsApp"
