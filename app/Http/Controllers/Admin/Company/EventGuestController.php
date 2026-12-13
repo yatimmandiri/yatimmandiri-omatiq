@@ -40,6 +40,7 @@ class EventGuestController extends Controller
 
         return Inertia::render('admin/company/guests/list', [
             'stats' => $stats,
+            'universalPressQr' => EventGuest::universalPressQrPayload($this->barcodeService),
         ]);
     }
 
