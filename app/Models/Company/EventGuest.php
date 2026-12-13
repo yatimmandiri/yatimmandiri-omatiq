@@ -3,6 +3,7 @@
 namespace App\Models\Company;
 
 use App\Models\Core\User;
+use App\Services\BarcodeService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -174,7 +177,103 @@ class EventGuest extends Model
             $sequence = ((int) $matches[1]) + 1;
         }
 
-        return 'INV-'.str_pad((string) $sequence, 5, '0', STR_PAD_LEFT);
+        do {
+            $candidate = 'INV-'.str_pad((string) $sequence, 5, '0', STR_PAD_LEFT);
+            $sequence++;
+        } while (static::withTrashed()->where('code', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    /**
+     * Create an EventGuest safely under a lock to prevent concurrent INV- code collisions.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public static function createWithUniqueCode(array $attributes, ?int $eventYear = null): self
+    {
+        $eventYear ??= (int) ($attributes['event_year'] ?? 2026);
+
+        return Cache::lock('event-guest-code-gen', 10)->block(5, function () use ($attributes, $eventYear): self {
+            $attempts = 0;
+
+            while (true) {
+                $attempts++;
+                $attributes['code'] = static::generateCode($eventYear);
+
+                try {
+                    return static::create($attributes);
+                } catch (UniqueConstraintViolationException $e) {
+                    if ($attempts >= 5) {
+                        throw $e;
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * Return safe public metadata for active Press / Media parent institutions and their remaining seats.
+     *
+     * @return array<int, array{id: int, label: string, institution: string, max_seats: int, registered_count: int, remaining_seats: int, is_full: bool}>
+     */
+    public static function pressInstitutions(int $eventYear = 2026): array
+    {
+        return static::query()
+            ->whereNull('parent_guest_id')
+            ->whereRaw('LOWER(category) IN (?, ?)', ['press', 'media'])
+            ->where('event_year', $eventYear)
+            ->where('status', '!=', 'declined')
+            ->withCount([
+                'children as registered_children_count' => fn (Builder $q) => $q->where('status', '!=', 'declined'),
+            ])
+            ->get(['id', 'name', 'institution', 'seat_count'])
+            ->map(function (self $parent): array {
+                $maxSeats = max(1, (int) $parent->seat_count);
+                $registered = (int) $parent->registered_children_count;
+                $remaining = max(0, $maxSeats - $registered);
+                $institutionName = filled($parent->institution) ? trim((string) $parent->institution) : trim((string) $parent->name);
+                $parentName = trim((string) $parent->name);
+                $label = (filled($parent->institution) && mb_strtolower($institutionName) !== mb_strtolower($parentName))
+                    ? "{$institutionName} ({$parentName})"
+                    : $institutionName;
+
+                return [
+                    'id' => $parent->id,
+                    'label' => $label,
+                    'institution' => $institutionName,
+                    'max_seats' => $maxSeats,
+                    'registered_count' => $registered,
+                    'remaining_seats' => $remaining,
+                    'is_full' => $remaining <= 0,
+                ];
+            })
+            ->sortBy(fn (array $item): string => mb_strtolower($item['label']))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Build the shared Universal Press QR payload for Admin & Verifier modals.
+     *
+     * @return array{url: string, downloadUrl: string, qrCodeSvg: string, stats: array{total_institutions: int, total_quota: int, registered_count: int, remaining_quota: int}}
+     */
+    public static function universalPressQrPayload(BarcodeService $barcodeService, int $eventYear = 2026): array
+    {
+        $institutions = static::pressInstitutions($eventYear);
+        $url = route('home.guest.press-universal');
+
+        return [
+            'url' => $url,
+            'downloadUrl' => route('home.verification.press-universal-qr.download'),
+            'qrCodeSvg' => $barcodeService->generateQrCodeSvg($url, size: 360, color: '#17524A'),
+            'stats' => [
+                'total_institutions' => count($institutions),
+                'total_quota' => array_sum(array_column($institutions, 'max_seats')),
+                'registered_count' => array_sum(array_column($institutions, 'registered_count')),
+                'remaining_quota' => array_sum(array_column($institutions, 'remaining_seats')),
+            ],
+        ];
     }
 
     public function scopeActive(Builder $query): Builder

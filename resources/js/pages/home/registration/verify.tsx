@@ -45,6 +45,8 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { confirmAction } from '@/utils/sweetalert';
 import { Button } from '@/components/ui/button';
 import { OperationalTopBar } from '@/components/operational-top-bar';
+import { UniversalPressQrModal } from '@/components/universal-press-qr-modal';
+import type { UniversalPressQrData } from '@/components/universal-press-qr-modal';
 import {
     Dialog,
     DialogContent,
@@ -271,6 +273,7 @@ type VerifyProps = {
     checkInMessage?: string | null;
     entity?: any;
     isAdministrator?: boolean;
+    universalPressQr?: UniversalPressQrData | null;
     currentMode?: 'access' | 'consumption';
     activeDay?: number;
     activeCheckpoint?: string;
@@ -1531,6 +1534,7 @@ export default function UniversalVerifyPage({
     checkInMessage,
     entity,
     isAdministrator = false,
+    universalPressQr = null,
     activeCheckpoint: activeCheckpointProp = 'penginapan',
     activeCheckpointLabel: activeCheckpointLabelProp = 'Penginapan / Asrama',
     checkpointOptions,
@@ -1619,6 +1623,8 @@ export default function UniversalVerifyPage({
     };
 
     const [isCustomPosModalOpen, setIsCustomPosModalOpen] = useState(false);
+    const [isUniversalPressModalOpen, setIsUniversalPressModalOpen] =
+        useState(false);
     const [newCustomPosName, setNewCustomPosName] = useState('');
     const [draftOrderCheckpoints, setDraftOrderCheckpoints] =
         useState<OrderedCheckpoint[]>(orderedCheckpoints);
@@ -2954,7 +2960,19 @@ export default function UniversalVerifyPage({
                                     Kotak Scan Barcode / QR / Kode Akses
                                 </span>
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                {universalPressQr && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setIsUniversalPressModalOpen(true)
+                                        }
+                                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-sky-100 px-3 py-1.5 text-xs font-black text-sky-900 transition hover:bg-sky-200 sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-[11px]"
+                                    >
+                                        <QrCode className="size-3.5" />
+                                        Barcode Press
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={toggleCameraScanner}
@@ -4363,6 +4381,12 @@ export default function UniversalVerifyPage({
                     </DialogContent>
                 </Dialog>
             )}
+
+            <UniversalPressQrModal
+                open={isUniversalPressModalOpen}
+                onOpenChange={setIsUniversalPressModalOpen}
+                data={universalPressQr}
+            />
         </>
     );
 }

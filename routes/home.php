@@ -76,10 +76,21 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/penjemputan/checklist', [PickupPortalController::class, 'checklist'])->name('pickup.checklist');
     Route::post('/penjemputan/scan', [PickupPortalController::class, 'scanQr'])->name('pickup.scan');
     Route::put('/penjemputan/vehicle-status', [PickupPortalController::class, 'updateVehicleStatus'])->name('pickup.vehicle-status');
+
+    // Unduh PNG QR Universal Tamu Press / Media (Khusus Administrator & Verifikator)
+    Route::get('/verifikasi/press-universal-qr/download', [GuestRsvpController::class, 'downloadUniversalPressQr'])->name('home.verification.press-universal-qr.download');
 });
 
 // Universal QR Gate (Context-Aware: Tamu belum login dengan rsvp_token -> RSVP, Verifikator login -> Terminal Gate)
 Route::get('/verifikasi/{registrationNumber?}', [ParticipantRegistrationController::class, 'verify'])->name('home.registration.verify');
+
+// Registrasi On-Site Universal Tamu Press / Media (harus sebelum wildcard {identifier})
+Route::get('/undangan/press/konfirmasi', [GuestRsvpController::class, 'showUniversalPress'])
+    ->middleware('throttle:30,1')
+    ->name('home.guest.press-universal');
+Route::post('/undangan/press/konfirmasi', [GuestRsvpController::class, 'confirmUniversalPress'])
+    ->middleware('throttle:15,1')
+    ->name('home.guest.press-universal.confirm');
 
 // Konfirmasi Kehadiran & VIP E-Pass Tamu Undangan (dilindungi rsvp_token acak & rate limiter)
 Route::get('/undangan/{identifier}/konfirmasi', [GuestRsvpController::class, 'show'])

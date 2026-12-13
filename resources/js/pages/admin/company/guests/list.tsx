@@ -1,10 +1,8 @@
 import { DataTableComponent } from '@/components/partials/dataTables';
 import { DataTableProvider } from '@/components/partials/dataTables/hooks/useDataTables';
-import {
-    renderRowDate,
-    renderRowHeader,
-} from '@/components/partials/dataTables/utils/dataTable-utils';
+import { renderRowHeader } from '@/components/partials/dataTables/utils/dataTable-utils';
 import { SelectComponent } from '@/components/partials/select-component';
+import { UniversalPressQrModal } from '@/components/universal-press-qr-modal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,11 +16,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { dashboard } from '@/routes/admin';
 import guests from '@/routes/admin/companies/guests';
-import { confirmAction, confirmDelete, showErrorAlert, showSuccessAlert } from '@/utils/sweetalert';
+import {
+    confirmAction,
+    confirmDelete,
+    showErrorAlert,
+    showSuccessAlert,
+} from '@/utils/sweetalert';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import {
-    Archive,
     CheckCircle2,
     Clock,
     Copy,
@@ -32,17 +34,13 @@ import {
     Filter,
     Loader2,
     Mail,
-    MapPin,
     MoreHorizontal,
     Pencil,
     Plus,
     Printer,
     QrCode,
     RotateCcw,
-    Send,
-    Sparkles,
     Trash2,
-    User,
     Users,
     XCircle,
 } from 'lucide-react';
@@ -51,35 +49,52 @@ import { useState } from 'react';
 const categoryLabels: Record<string, { label: string; className: string }> = {
     vip: {
         label: 'VIP',
-        className: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 font-black',
+        className:
+            'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 font-black',
     },
     vvip: {
         label: 'VIP',
-        className: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 font-black',
+        className:
+            'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 font-black',
+    },
+    press: {
+        label: 'Press / Media',
+        className:
+            'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/40 dark:text-sky-300 font-bold',
+    },
+    media: {
+        label: 'Press / Media',
+        className:
+            'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/40 dark:text-sky-300 font-bold',
     },
     non_vip: {
         label: 'Non-VIP',
-        className: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 font-semibold',
+        className:
+            'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 font-semibold',
     },
     'non-vip': {
         label: 'Non-VIP',
-        className: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 font-semibold',
+        className:
+            'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 font-semibold',
     },
     umum: {
         label: 'Non-VIP',
-        className: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 font-semibold',
+        className:
+            'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 font-semibold',
     },
 };
 
 export default function ListGuestsPage() {
-    const { stats } = usePage<any>().props;
+    const { stats, universalPressQr } = usePage<any>().props;
 
     const [filterValue, setFilterValue] = useState<Record<string, string>>({});
     const [refreshData, setRefreshData] = useState(false);
     const [selectedRows, setSelectedRows] = useState<any[]>([]);
     const [isCheckingIn, setIsCheckingIn] = useState(false);
-    const [isDownloading, setIsDownloading] = useState(false);
-    const [isDownloadingInvitations, setIsDownloadingInvitations] = useState(false);
+    const [isDownloadingInvitations, setIsDownloadingInvitations] =
+        useState(false);
+    const [isUniversalPressModalOpen, setIsUniversalPressModalOpen] =
+        useState(false);
 
     const hasActiveFilter = Object.values(filterValue).some(Boolean);
 
@@ -111,30 +126,49 @@ export default function ListGuestsPage() {
                 {
                     preserveScroll: true,
                     onSuccess: () => {
-                        showSuccessAlert('Status RSVP Berhasil Direset', 'Formulir RSVP online tamu VIP ini telah dibuka kembali.');
+                        showSuccessAlert(
+                            'Status RSVP Berhasil Direset',
+                            'Formulir RSVP online tamu VIP ini telah dibuka kembali.',
+                        );
                         setRefreshData((prev) => !prev);
                     },
                     onError: () => {
-                        showErrorAlert('Gagal Mereset RSVP', 'Terjadi kesalahan saat memproses reset RSVP.');
+                        showErrorAlert(
+                            'Gagal Mereset RSVP',
+                            'Terjadi kesalahan saat memproses reset RSVP.',
+                        );
                     },
-                }
+                },
             );
         }
     };
 
     const handleBulkCheckIn = async () => {
-        if (selectedRows.length === 0) return;
+        if (selectedRows.length === 0) {
+            return;
+        }
 
         const ids = selectedRows.map((r) => r.id);
         setIsCheckingIn(true);
 
         try {
-            const res = await axios.post('/admin/companies/guests/bulk-check-in', { ids });
-            showSuccessAlert('Check-In Berhasil!', res.data.message || `${ids.length} tamu berhasil ditandai hadir di venue.`);
+            const res = await axios.post(
+                '/admin/companies/guests/bulk-check-in',
+                { ids },
+            );
+            showSuccessAlert(
+                'Check-In Berhasil!',
+                res.data.message ||
+                    `${ids.length} tamu berhasil ditandai hadir di venue.`,
+            );
             setSelectedRows([]);
             setRefreshData((prev) => !prev);
         } catch (err: any) {
-            showErrorAlert('Gagal Check-In', err.response?.data?.message || 'Terjadi kesalahan saat mencatat kedatangan.');
+            showErrorAlert(
+                'Gagal Check-In',
+                err.response?.data?.message ||
+                    'Terjadi kesalahan saat mencatat kedatangan.',
+            );
         } finally {
             setIsCheckingIn(false);
         }
@@ -151,9 +185,14 @@ export default function ListGuestsPage() {
         setLoading(true);
 
         try {
-            const res = await axios.post(url, payload, { responseType: 'blob' });
-            const disposition = res.headers?.['content-disposition'] as string | undefined;
-            const matchedName = disposition?.match(/filename="?([^";]+)"?/i)?.[1];
+            const res = await axios.post(url, payload, {
+                responseType: 'blob',
+            });
+            const disposition = res.headers?.['content-disposition'] as
+                string | undefined;
+            const matchedName = disposition?.match(
+                /filename="?([^";]+)"?/i,
+            )?.[1];
             const urlBlob = window.URL.createObjectURL(new Blob([res.data]));
             const link = document.createElement('a');
             link.href = urlBlob;
@@ -164,38 +203,14 @@ export default function ListGuestsPage() {
             window.URL.revokeObjectURL(urlBlob);
             showSuccessAlert(successTitle, successText);
         } catch (err: any) {
-            showErrorAlert('Gagal Mengunduh', err.response?.data?.message || 'Terjadi kesalahan saat membuat file ZIP.');
+            showErrorAlert(
+                'Gagal Mengunduh',
+                err.response?.data?.message ||
+                    'Terjadi kesalahan saat membuat file ZIP.',
+            );
         } finally {
             setLoading(false);
         }
-    };
-
-    const handleBulkDownloadQr = async () => {
-        if (selectedRows.length === 0) {
-            return;
-        }
-
-        const ids = selectedRows.map((r) => r.id);
-
-        await downloadZipArchive(
-            '/admin/companies/guests/bulk-download-rsvp-qr',
-            { ids },
-            `QR-RSVP-Tamu-VIP-${ids.length}-Data.zip`,
-            'Unduh Berhasil!',
-            `Berhasil mengunduh ${ids.length} QR Code konfirmasi dalam file ZIP.`,
-            setIsDownloading,
-        );
-    };
-
-    const handleDownloadAllQr = async () => {
-        await downloadZipArchive(
-            '/admin/companies/guests/bulk-download-rsvp-qr',
-            { all: true },
-            'QR-RSVP-Semua-Tamu-VIP-OMATIQ.zip',
-            'Unduh Berhasil!',
-            'Berhasil mengunduh seluruh QR Code konfirmasi tamu dalam file ZIP.',
-            setIsDownloading,
-        );
     };
 
     const handleBulkDownloadInvitationsZip = async () => {
@@ -220,7 +235,9 @@ export default function ListGuestsPage() {
             guests.bulkDownloadInvitations().url,
             {
                 all: true,
-                ...(filterValue.category ? { category: filterValue.category } : {}),
+                ...(filterValue.category
+                    ? { category: filterValue.category }
+                    : {}),
             },
             'Undangan-Tamu-OMATIQ-2026.zip',
             'Unduh ZIP Berhasil!',
@@ -230,9 +247,15 @@ export default function ListGuestsPage() {
     };
 
     const handleCopyRsvp = (guest: any) => {
-        if (!guest.rsvp_url) return;
+        if (!guest.rsvp_url) {
+            return;
+        }
+
         navigator.clipboard.writeText(guest.rsvp_url);
-        showSuccessAlert('Tautan Disalin!', `Link konfirmasi RSVP untuk ${guest.name} telah disalin ke clipboard.`);
+        showSuccessAlert(
+            'Tautan Disalin!',
+            `Link konfirmasi RSVP untuk ${guest.name} telah disalin ke clipboard.`,
+        );
     };
 
     const columns = [
@@ -241,25 +264,35 @@ export default function ListGuestsPage() {
             header: 'Aksi',
             cell: ({ row }: any) => {
                 const guest = row.original;
-                const isVip = ['vip', 'vvip', 'press', 'media'].includes(guest.category?.toLowerCase());
+                const isVip = ['vip', 'vvip', 'press', 'media'].includes(
+                    guest.category?.toLowerCase(),
+                );
 
                 return (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                            >
                                 <MoreHorizontal className="h-4 w-4" />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start">
                             <DropdownMenuLabel>Aksi Tamu</DropdownMenuLabel>
                             <DropdownMenuItem asChild>
-                                <Link href={`/admin/companies/guests/${guest.id}`}>
+                                <Link
+                                    href={`/admin/companies/guests/${guest.id}`}
+                                >
                                     <Eye className="mr-2 h-4 w-4 text-blue-500" />
                                     Lihat Detail
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem asChild>
-                                <Link href={`/admin/companies/guests/${guest.id}/edit`}>
+                                <Link
+                                    href={`/admin/companies/guests/${guest.id}/edit`}
+                                >
                                     <Pencil className="mr-2 h-4 w-4 text-amber-500" />
                                     Edit Data
                                 </Link>
@@ -279,7 +312,7 @@ export default function ListGuestsPage() {
                                     href={`/admin/companies/guests/${guest.id}/invitation`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[#17524A] dark:text-emerald-400 font-medium"
+                                    className="font-medium text-[#17524A] dark:text-emerald-400"
                                 >
                                     <Mail className="mr-2 h-4 w-4" />
                                     Cetak Undangan (A5)
@@ -290,8 +323,10 @@ export default function ListGuestsPage() {
                                     <DropdownMenuSeparator />
                                     {guest.rsvp_url && (
                                         <DropdownMenuItem
-                                            onClick={() => handleCopyRsvp(guest)}
-                                            className="text-amber-700 dark:text-amber-400 font-medium cursor-pointer"
+                                            onClick={() =>
+                                                handleCopyRsvp(guest)
+                                            }
+                                            className="cursor-pointer font-medium text-amber-700 dark:text-amber-400"
                                         >
                                             <Copy className="mr-2 h-4 w-4" />
                                             Salin Tautan RSVP
@@ -299,8 +334,10 @@ export default function ListGuestsPage() {
                                     )}
                                     {guest.status !== 'invited' && (
                                         <DropdownMenuItem
-                                            onClick={() => handleResetRsvp(guest)}
-                                            className="text-orange-600 dark:text-orange-400 font-medium cursor-pointer"
+                                            onClick={() =>
+                                                handleResetRsvp(guest)
+                                            }
+                                            className="cursor-pointer font-medium text-orange-600 dark:text-orange-400"
                                         >
                                             <RotateCcw className="mr-2 h-4 w-4" />
                                             Reset RSVP (Buka Kunci Form)
@@ -327,7 +364,7 @@ export default function ListGuestsPage() {
             accessorKey: 'code',
             header: (info: any) => renderRowHeader(info, 'No. Undangan'),
             cell: ({ row }: any) => (
-                <span className="font-mono text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                     {row.original.code}
                 </span>
             ),
@@ -338,11 +375,16 @@ export default function ListGuestsPage() {
             header: (info: any) => renderRowHeader(info, 'Nama Tamu'),
             cell: ({ row }: any) => {
                 const g = row.original;
+
                 return (
                     <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
                             {g.photo_path ? (
-                                <img src={`/storage/${g.photo_path}`} alt={g.name} className="h-full w-full object-cover" />
+                                <img
+                                    src={`/storage/${g.photo_path}`}
+                                    alt={g.name}
+                                    className="h-full w-full object-cover"
+                                />
                             ) : (
                                 <Crown className="h-4 w-4 text-amber-500" />
                             )}
@@ -350,18 +392,23 @@ export default function ListGuestsPage() {
                         <div className="min-w-0">
                             <Link
                                 href={`/admin/companies/guests/${g.id}`}
-                                className="font-bold text-slate-900 dark:text-slate-100 hover:text-amber-600 transition-colors block truncate"
+                                className="block truncate font-bold text-slate-900 transition-colors hover:text-amber-600 dark:text-slate-100"
                             >
                                 {g.name}
                             </Link>
-                            <div className="text-[11px] text-slate-500 truncate">
+                            <div className="truncate text-[11px] text-slate-500">
                                 {g.institution || g.phone || 'Tamu Kehormatan'}
                             </div>
-                            {['press', 'media'].includes(g.category?.toLowerCase()) && !g.parent_guest_id && (
-                                <span className="mt-0.5 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
-                                    Induk Lembaga &bull; Kuota {g.registered_children_count ?? 0}/{g.seat_count ?? 1}
-                                </span>
-                            )}
+                            {['press', 'media'].includes(
+                                g.category?.toLowerCase(),
+                            ) &&
+                                !g.parent_guest_id && (
+                                    <span className="mt-0.5 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+                                        Induk Lembaga &bull; Kuota{' '}
+                                        {g.registered_children_count ?? 0}/
+                                        {g.seat_count ?? 1}
+                                    </span>
+                                )}
                         </div>
                     </div>
                 );
@@ -374,8 +421,12 @@ export default function ListGuestsPage() {
             cell: ({ row }: any) => {
                 const cat = row.original.category?.toLowerCase() || 'umum';
                 const meta = categoryLabels[cat] || categoryLabels.umum;
+
                 return (
-                    <Badge variant="outline" className={`text-[10px] ${meta.className}`}>
+                    <Badge
+                        variant="outline"
+                        className={`text-[10px] ${meta.className}`}
+                    >
                         {meta.label}
                     </Badge>
                 );
@@ -387,9 +438,10 @@ export default function ListGuestsPage() {
             header: (info: any) => renderRowHeader(info, 'Meja & Pax'),
             cell: ({ row }: any) => {
                 const g = row.original;
+
                 return (
                     <div>
-                        <div className="font-semibold text-xs text-amber-700 dark:text-amber-400">
+                        <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                             {g.table_number || 'VIP Area'}
                         </div>
                         <div className="text-[11px] text-slate-500">
@@ -409,23 +461,45 @@ export default function ListGuestsPage() {
 
                 if (checked) {
                     const checkedDate = new Date(checked);
-                    const isToday = checkedDate.toDateString() === new Date().toDateString();
+                    const isToday =
+                        checkedDate.toDateString() ===
+                        new Date().toDateString();
+
                     return isToday ? (
-                        <Badge variant="outline" className="border-emerald-300 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/20 text-[10px] font-semibold">
+                        <Badge
+                            variant="outline"
+                            className="border-emerald-300 bg-emerald-50 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-300"
+                        >
                             <CheckCircle2 className="mr-1 h-3 w-3 text-emerald-600" />
-                            Hadir Hari Ini ({checkedDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })})
+                            Hadir Hari Ini (
+                            {checkedDate.toLocaleTimeString('id-ID', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                            })}
+                            )
                         </Badge>
                     ) : (
-                        <Badge variant="outline" className="border-emerald-200 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/20 text-[10px]">
+                        <Badge
+                            variant="outline"
+                            className="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-300"
+                        >
                             <CheckCircle2 className="mr-1 h-3 w-3 text-emerald-600" />
-                            Hari Lalu ({checkedDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })})
+                            Hari Lalu (
+                            {checkedDate.toLocaleDateString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                            })}
+                            )
                         </Badge>
                     );
                 }
 
                 if (g.status === 'declined') {
                     return (
-                        <Badge variant="outline" className="border-rose-300 text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/20 text-[10px] font-semibold">
+                        <Badge
+                            variant="outline"
+                            className="border-rose-300 bg-rose-50 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/20 dark:text-rose-400"
+                        >
                             <XCircle className="mr-1 h-3 w-3 text-rose-600" />
                             Berhalangan Hadir
                         </Badge>
@@ -434,23 +508,37 @@ export default function ListGuestsPage() {
 
                 if (g.status === 'confirmed') {
                     return (
-                        <Badge variant="outline" className="border-amber-300 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20 text-[10px] font-medium">
+                        <Badge
+                            variant="outline"
+                            className="border-amber-300 bg-amber-50 text-[10px] font-medium text-amber-700 dark:bg-amber-950/20 dark:text-amber-300"
+                        >
                             <Clock className="mr-1 h-3 w-3 text-amber-600" />
                             Terkonfirmasi
                         </Badge>
                     );
                 }
 
-                if (['press', 'media'].includes(g.category?.toLowerCase()) && !g.parent_guest_id && g.status !== 'declined') {
+                if (
+                    ['press', 'media'].includes(g.category?.toLowerCase()) &&
+                    !g.parent_guest_id &&
+                    g.status !== 'declined'
+                ) {
                     return (
-                        <Badge variant="outline" className="border-sky-300 text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/30 text-[10px] font-bold">
-                            Induk Kuota ({g.registered_children_count ?? 0}/{g.seat_count ?? 1} Terdaftar)
+                        <Badge
+                            variant="outline"
+                            className="border-sky-300 bg-sky-50 text-[10px] font-bold text-sky-800 dark:bg-sky-950/30 dark:text-sky-300"
+                        >
+                            Induk Kuota ({g.registered_children_count ?? 0}/
+                            {g.seat_count ?? 1} Terdaftar)
                         </Badge>
                     );
                 }
 
                 return (
-                    <Badge variant="outline" className="border-slate-200 text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/40 text-[10px]">
+                    <Badge
+                        variant="outline"
+                        className="border-slate-200 bg-slate-50 text-[10px] text-slate-400 dark:bg-slate-900/40 dark:text-slate-500"
+                    >
                         Belum Hadir
                     </Badge>
                 );
@@ -462,16 +550,17 @@ export default function ListGuestsPage() {
         <>
             <Head title="Manajemen Tamu Undangan OMATIQ" />
 
-            <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
+            <div className="flex-1 space-y-6 p-4 pt-6 md:p-8">
                 {/* Header Section */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div>
-                        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                        <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100">
                             <Crown className="h-7 w-7 text-amber-500" />
                             Data Tamu Undangan (VIP / VVIP)
                         </h1>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                            Kelola daftar undangan kehormatan babak final OMATIQ 2026, nomor meja VIP, dan presensi gerbang masuk.
+                        <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                            Kelola daftar undangan kehormatan babak final OMATIQ
+                            2026, nomor meja VIP, dan presensi gerbang masuk.
                         </p>
                     </div>
 
@@ -481,7 +570,7 @@ export default function ListGuestsPage() {
                             variant="outline"
                             onClick={handleDownloadAllInvitationsZip}
                             disabled={isDownloadingInvitations}
-                            className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold shadow-sm"
+                            className="border-[#17524A] font-bold text-[#17524A] shadow-sm hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300"
                         >
                             {isDownloadingInvitations ? (
                                 <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
@@ -490,11 +579,24 @@ export default function ListGuestsPage() {
                             )}
                             Download Semua Undangan (ZIP)
                         </Button>
+                        {universalPressQr && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    setIsUniversalPressModalOpen(true)
+                                }
+                                className="border-sky-600 bg-sky-50/70 font-bold text-sky-800 shadow-sm hover:bg-sky-100 dark:border-sky-400 dark:bg-sky-950/30 dark:text-sky-300"
+                            >
+                                <QrCode className="mr-1.5 h-4 w-4" />
+                                Barcode Universal Press
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             variant="outline"
                             asChild
-                            className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold shadow-sm"
+                            className="border-[#17524A] font-bold text-[#17524A] shadow-sm hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300"
                         >
                             <a
                                 href="/admin/companies/guests/bulk-invitations?all=1"
@@ -507,7 +609,7 @@ export default function ListGuestsPage() {
                         </Button>
                         <Button
                             asChild
-                            className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold shadow-md shadow-amber-500/20"
+                            className="bg-gradient-to-r from-amber-500 to-amber-600 font-bold text-slate-950 shadow-md shadow-amber-500/20 hover:from-amber-600 hover:to-amber-700"
                         >
                             <Link href="/admin/companies/guests/create">
                                 <Plus className="mr-1.5 h-4 w-4" />
@@ -518,62 +620,82 @@ export default function ListGuestsPage() {
                 </div>
 
                 {/* Summary Stat Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-                    <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm">
-                        <CardContent className="p-4 flex items-center justify-between">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+                    <Card className="border-slate-200/80 shadow-sm dark:border-slate-800">
+                        <CardContent className="flex items-center justify-between p-4">
                             <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Tamu</p>
-                                <p className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1">{stats?.total ?? 0}</p>
+                                <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                                    Total Tamu
+                                </p>
+                                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-slate-100">
+                                    {stats?.total ?? 0}
+                                </p>
                             </div>
-                            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/40">
                                 <Users className="h-5 w-5" />
                             </div>
                         </CardContent>
                     </Card>
 
-                    <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm">
-                        <CardContent className="p-4 flex items-center justify-between">
+                    <Card className="border-slate-200/80 shadow-sm dark:border-slate-800">
+                        <CardContent className="flex items-center justify-between p-4">
                             <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Hadir di Venue</p>
-                                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stats?.attended ?? 0}</p>
+                                <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                                    Hadir di Venue
+                                </p>
+                                <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                                    {stats?.attended ?? 0}
+                                </p>
                             </div>
-                            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40">
                                 <CheckCircle2 className="h-5 w-5" />
                             </div>
                         </CardContent>
                     </Card>
 
-                    <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm">
-                        <CardContent className="p-4 flex items-center justify-between">
+                    <Card className="border-slate-200/80 shadow-sm dark:border-slate-800">
+                        <CardContent className="flex items-center justify-between p-4">
                             <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tamu VIP</p>
-                                <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{stats?.vip ?? 0}</p>
+                                <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                                    Tamu VIP
+                                </p>
+                                <p className="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">
+                                    {stats?.vip ?? 0}
+                                </p>
                             </div>
-                            <div className="h-10 w-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40">
                                 <Crown className="h-5 w-5" />
                             </div>
                         </CardContent>
                     </Card>
 
-                    <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm">
-                        <CardContent className="p-4 flex items-center justify-between">
+                    <Card className="border-slate-200/80 shadow-sm dark:border-slate-800">
+                        <CardContent className="flex items-center justify-between p-4">
                             <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tamu Non-VIP</p>
-                                <p className="text-2xl font-black text-slate-700 dark:text-slate-300 mt-1">{stats?.non_vip ?? 0}</p>
+                                <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                                    Tamu Non-VIP
+                                </p>
+                                <p className="mt-1 text-2xl font-black text-slate-700 dark:text-slate-300">
+                                    {stats?.non_vip ?? 0}
+                                </p>
                             </div>
-                            <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 flex items-center justify-center">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800">
                                 <Users className="h-5 w-5" />
                             </div>
                         </CardContent>
                     </Card>
 
-                    <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm col-span-2 lg:col-span-1">
-                        <CardContent className="p-4 flex items-center justify-between">
+                    <Card className="col-span-2 border-slate-200/80 shadow-sm lg:col-span-1 dark:border-slate-800">
+                        <CardContent className="flex items-center justify-between p-4">
                             <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Terkonfirmasi</p>
-                                <p className="text-2xl font-black text-slate-800 dark:text-slate-200 mt-1">{stats?.confirmed ?? 0}</p>
+                                <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                                    Terkonfirmasi
+                                </p>
+                                <p className="mt-1 text-2xl font-black text-slate-800 dark:text-slate-200">
+                                    {stats?.confirmed ?? 0}
+                                </p>
                             </div>
-                            <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 flex items-center justify-center">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800">
                                 <Clock className="h-5 w-5" />
                             </div>
                         </CardContent>
@@ -581,10 +703,10 @@ export default function ListGuestsPage() {
                 </div>
 
                 {/* Filter & Plan C Bulk Action Bar */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex flex-wrap items-center gap-2">
-                        <Filter className="h-4 w-4 text-slate-400 shrink-0" />
-                        
+                        <Filter className="h-4 w-4 shrink-0 text-slate-400" />
+
                         {/* Category Filter */}
                         <div className="w-40">
                             <SelectComponent
@@ -594,7 +716,12 @@ export default function ListGuestsPage() {
                                     { value: 'non_vip', label: 'Tamu Non-VIP' },
                                 ]}
                                 dataSelected={filterValue.category || ''}
-                                handleOnChange={(val: string) => setFilterValue((prev) => ({ ...prev, category: val }))}
+                                handleOnChange={(val: string) =>
+                                    setFilterValue((prev) => ({
+                                        ...prev,
+                                        category: val,
+                                    }))
+                                }
                                 placeholder="Semua Kategori"
                             />
                         </div>
@@ -607,7 +734,12 @@ export default function ListGuestsPage() {
                                     { value: 'no', label: 'Belum Hadir' },
                                 ]}
                                 dataSelected={filterValue.checked_in || ''}
-                                handleOnChange={(val: string) => setFilterValue((prev) => ({ ...prev, checked_in: val }))}
+                                handleOnChange={(val: string) =>
+                                    setFilterValue((prev) => ({
+                                        ...prev,
+                                        checked_in: val,
+                                    }))
+                                }
                                 placeholder="Kehadiran"
                             />
                         </div>
@@ -616,13 +748,21 @@ export default function ListGuestsPage() {
                         <div className="w-40">
                             <SelectComponent
                                 data={[
-                                    { value: 'confirmed', label: 'Terkonfirmasi' },
+                                    {
+                                        value: 'confirmed',
+                                        label: 'Terkonfirmasi',
+                                    },
                                     { value: 'attended', label: 'Sudah Masuk' },
                                     { value: 'invited', label: 'Terkirim' },
                                     { value: 'declined', label: 'Berhalangan' },
                                 ]}
                                 dataSelected={filterValue.status || ''}
-                                handleOnChange={(val: string) => setFilterValue((prev) => ({ ...prev, status: val }))}
+                                handleOnChange={(val: string) =>
+                                    setFilterValue((prev) => ({
+                                        ...prev,
+                                        status: val,
+                                    }))
+                                }
                                 placeholder="Status RSVP"
                             />
                         </div>
@@ -632,7 +772,7 @@ export default function ListGuestsPage() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setFilterValue({})}
-                                className="text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-50"
+                                className="text-xs text-rose-500 hover:bg-rose-50 hover:text-rose-600"
                             >
                                 <RotateCcw className="mr-1 h-3.5 w-3.5" />
                                 Reset Filter
@@ -649,34 +789,43 @@ export default function ListGuestsPage() {
                                     onClick={handleBulkDownloadInvitationsZip}
                                     disabled={isDownloadingInvitations}
                                     variant="outline"
-                                    className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold text-xs"
+                                    className="border-[#17524A] text-xs font-bold text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300"
                                 >
                                     {isDownloadingInvitations ? (
                                         <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                                     ) : (
                                         <Download className="mr-1.5 h-3.5 w-3.5" />
                                     )}
-                                    Download Undangan ZIP ({selectedRows.length})
+                                    Download Undangan ZIP ({selectedRows.length}
+                                    )
                                 </Button>
                                 <Button
                                     type="button"
                                     onClick={() => {
-                                        const ids = selectedRows.map((r) => r.id);
+                                        const ids = selectedRows.map(
+                                            (r) => r.id,
+                                        );
                                         const params = new URLSearchParams();
-                                        ids.forEach((id) => params.append('ids[]', String(id)));
-                                        window.open(`/admin/companies/guests/bulk-invitations?${params.toString()}`, '_blank');
+                                        ids.forEach((id) =>
+                                            params.append('ids[]', String(id)),
+                                        );
+                                        window.open(
+                                            `/admin/companies/guests/bulk-invitations?${params.toString()}`,
+                                            '_blank',
+                                        );
                                     }}
                                     variant="outline"
-                                    className="border-[#17524A] text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300 font-bold text-xs"
+                                    className="border-[#17524A] text-xs font-bold text-[#17524A] hover:bg-emerald-50 dark:border-emerald-400 dark:text-emerald-300"
                                 >
                                     <Printer className="mr-1.5 h-3.5 w-3.5" />
-                                    Cetak Undangan Terpilih (A5) ({selectedRows.length})
+                                    Cetak Undangan Terpilih (A5) (
+                                    {selectedRows.length})
                                 </Button>
                                 <Button
                                     type="button"
                                     onClick={handleBulkCheckIn}
                                     disabled={isCheckingIn}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20"
+                                    className="bg-emerald-600 text-xs font-bold text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-700"
                                 >
                                     <CheckCircle2 className="mr-1.5 h-4 w-4" />
                                     Tandai Hadir ({selectedRows.length})
@@ -704,17 +853,20 @@ export default function ListGuestsPage() {
                                 Nama: item.name,
                                 Lembaga: item.institution || '-',
                                 Jabatan: item.position || '-',
-                                Kategori: item.category?.toUpperCase() || 'UMUM',
+                                Kategori:
+                                    item.category?.toUpperCase() || 'UMUM',
                                 'Alokasi Meja': item.table_number || 'VIP Area',
                                 'Kapasitas Pax': item.seat_count || 1,
                                 'No. HP': item.phone || '-',
                                 'Jam Masuk': item.checked_in_at
-                                    ? new Date(item.checked_in_at).toLocaleString('id-ID')
+                                    ? new Date(
+                                          item.checked_in_at,
+                                      ).toLocaleString('id-ID')
                                     : item.status === 'declined'
-                                    ? 'Berhalangan Hadir'
-                                    : item.status === 'confirmed'
-                                    ? 'Terkonfirmasi (Belum Masuk)'
-                                    : 'Belum Hadir',
+                                      ? 'Berhalangan Hadir'
+                                      : item.status === 'confirmed'
+                                        ? 'Terkonfirmasi (Belum Masuk)'
+                                        : 'Belum Hadir',
                                 Status: item.status,
                             }))
                         }
@@ -723,6 +875,12 @@ export default function ListGuestsPage() {
                     </DataTableProvider>
                 </div>
             </div>
+
+            <UniversalPressQrModal
+                open={isUniversalPressModalOpen}
+                onOpenChange={setIsUniversalPressModalOpen}
+                data={universalPressQr}
+            />
         </>
     );
 }

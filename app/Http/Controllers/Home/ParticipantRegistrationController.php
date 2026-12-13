@@ -16,6 +16,7 @@ use App\Models\Company\Student;
 use App\Models\Core\Region\Province;
 use App\Models\Core\Region\Village;
 use App\Models\Core\User;
+use App\Services\BarcodeService;
 use App\Services\Company\VerificationCheckpointService;
 use App\Services\PenyaluranService;
 use App\Settings\SiteSettings;
@@ -379,6 +380,7 @@ class ParticipantRegistrationController extends Controller
             'committee' => $persona === 'committee' ? $entity : null,
             'guest' => $persona === 'guest' ? $entity : null,
             'isAdministrator' => (bool) $user?->hasRole('Administrators'),
+            'universalPressQr' => EventGuest::universalPressQrPayload(app(BarcodeService::class)),
             'meta' => [
                 'title' => 'Universal Gate Verifikasi Venue OMATIQ',
                 'description' => 'Terminal resmi terpadu verifikasi akses masuk venue OMATIQ untuk Peserta, Pendamping, Panitia, dan Tamu Undangan.',

@@ -570,3 +570,192 @@ test('bulk invitation zip enforces authorization and requires ids unless all is 
         ->postJson(route('admin.companies.guests.bulk-download-invitations'), [])
         ->assertStatus(422);
 });
+
+test('universal press rsvp page lists active press parent institutions with quota and no pii', function () {
+    $pressActive = EventGuest::create([
+        'code' => 'INV-00060',
+        'name' => 'Radio Republik Indonesia',
+        'institution' => null,
+        'category' => 'press',
+        'email' => 'secret-rri@media.local',
+        'phone' => '081111111111',
+        'seat_count' => 2,
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    EventGuest::create([
+        'parent_guest_id' => $pressActive->id,
+        'code' => 'INV-00061',
+        'name' => 'Wartawan Satu',
+        'institution' => 'Radio Republik Indonesia',
+        'category' => 'press',
+        'seat_count' => 1,
+        'status' => 'confirmed',
+        'event_year' => 2026,
+    ]);
+
+    EventGuest::create([
+        'code' => 'INV-00062',
+        'name' => 'Media Declined',
+        'category' => 'press',
+        'seat_count' => 3,
+        'status' => 'declined',
+        'event_year' => 2026,
+    ]);
+
+    EventGuest::create([
+        'code' => 'INV-00063',
+        'name' => 'Bapak Bupati VIP',
+        'category' => 'vip',
+        'seat_count' => 2,
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $response = $this->get(route('home.guest.press-universal'));
+    $response->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('home/guests/rsvp')
+            ->where('isUniversalPress', true)
+            ->has('pressInstitutions', 1)
+            ->where('pressInstitutions.0.id', $pressActive->id)
+            ->where('pressInstitutions.0.label', 'Radio Republik Indonesia')
+            ->where('pressInstitutions.0.max_seats', 2)
+            ->where('pressInstitutions.0.registered_count', 1)
+            ->where('pressInstitutions.0.remaining_seats', 1)
+            ->where('pressInstitutions.0.is_full', false)
+            ->missing('pressInstitutions.0.email')
+            ->missing('pressInstitutions.0.phone')
+            ->missing('pressInstitutions.0.rsvp_token')
+        );
+});
+
+test('universal press rsvp creates child guest under selected institution, deduplicates double-submit, and enforces quota', function () {
+    $parent = EventGuest::create([
+        'code' => 'INV-00070',
+        'name' => 'Media Jawa Pos',
+        'institution' => 'Jawa Pos Media Group',
+        'category' => 'media',
+        'seat_count' => 2,
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    // 1st journalist registers via universal QR
+    $res1 = $this->post(route('home.guest.press-universal.confirm'), [
+        'parent_guest_id' => $parent->id,
+        'name' => 'Siti Reporter',
+        'email' => 'siti@jawapos.local',
+        'phone' => '081234567801',
+    ]);
+
+    $child1 = EventGuest::where('parent_guest_id', $parent->id)->where('email', 'siti@jawapos.local')->first();
+    expect($child1)->not->toBeNull()
+        ->and($child1->institution)->toBe('Jawa Pos Media Group')
+        ->and($child1->status)->toBe('confirmed')
+        ->and($child1->seat_count)->toBe(1);
+
+    $res1->assertRedirect(route('home.guest.rsvp', ['identifier' => $child1->rsvp_token]));
+    Mail::assertSent(VipPassTicketMail::class, fn ($mail) => $mail->hasTo('siti@jawapos.local'));
+
+    // Double-submit by same journalist returns existing pass without consuming 2nd seat
+    $resDup = $this->post(route('home.guest.press-universal.confirm'), [
+        'parent_guest_id' => $parent->id,
+        'name' => 'Siti Reporter',
+        'email' => 'SITI@jawapos.local',
+        'phone' => '081234567801',
+    ]);
+    $resDup->assertRedirect(route('home.guest.rsvp', ['identifier' => $child1->rsvp_token]));
+    expect($parent->children()->count())->toBe(1);
+
+    // 2nd distinct journalist fills remaining seat
+    $this->post(route('home.guest.press-universal.confirm'), [
+        'parent_guest_id' => $parent->id,
+        'name' => 'Budi Kameramen',
+        'email' => 'budi@jawapos.local',
+        'phone' => '081234567802',
+    ])->assertSessionHas('success');
+    expect($parent->children()->count())->toBe(2);
+
+    // 3rd journalist blocked because parent quota (2) is full
+    $resFull = $this->post(route('home.guest.press-universal.confirm'), [
+        'parent_guest_id' => $parent->id,
+        'name' => 'Dedi Editor',
+        'email' => 'dedi@jawapos.local',
+        'phone' => '081234567803',
+    ]);
+    $resFull->assertSessionHasErrors('parent_guest_id');
+    expect($parent->children()->count())->toBe(2);
+});
+
+test('universal press rsvp rejects non-press, child, or declined guest targets', function () {
+    $vip = EventGuest::create([
+        'code' => 'INV-00080',
+        'name' => 'Tamu VIP',
+        'category' => 'vip',
+        'seat_count' => 2,
+        'status' => 'invited',
+        'event_year' => 2026,
+    ]);
+
+    $declinedPress = EventGuest::create([
+        'code' => 'INV-00081',
+        'name' => 'Media Batal',
+        'category' => 'press',
+        'seat_count' => 2,
+        'status' => 'declined',
+        'event_year' => 2026,
+    ]);
+
+    $this->post(route('home.guest.press-universal.confirm'), [
+        'parent_guest_id' => $vip->id,
+        'name' => 'Jurnalis',
+        'email' => 'jurnalis@media.local',
+        'phone' => '081234567890',
+    ])->assertSessionHasErrors('parent_guest_id');
+
+    $this->post(route('home.guest.press-universal.confirm'), [
+        'parent_guest_id' => $declinedPress->id,
+        'name' => 'Jurnalis',
+        'email' => 'jurnalis@media.local',
+        'phone' => '081234567890',
+    ])->assertSessionHasErrors('parent_guest_id');
+
+    expect(EventGuest::whereNotNull('parent_guest_id')->count())->toBe(0);
+});
+
+test('universal press qr payload and png download are restricted to administrators and verifikator', function () {
+    Role::firstOrCreate(['name' => 'Verifikator', 'guard_name' => 'web']);
+    Role::firstOrCreate(['name' => 'Cabang', 'guard_name' => 'web']);
+
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('Administrators');
+
+    $verifikator = User::factory()->create(['email_verified_at' => now()]);
+    $verifikator->assignRole('Verifikator');
+
+    $cabang = User::factory()->create(['email_verified_at' => now()]);
+    $cabang->assignRole('Cabang');
+
+    $this->actingAs($admin)->get(route('admin.companies.guests.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('universalPressQr.url', route('home.guest.press-universal'))
+            ->where('universalPressQr.qrCodeSvg', fn ($svg) => str_contains((string) $svg, '<svg'))
+        );
+
+    $this->actingAs($verifikator)->get(route('home.registration.verify'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('universalPressQr.url', route('home.guest.press-universal'))
+            ->where('universalPressQr.qrCodeSvg', fn ($svg) => str_contains((string) $svg, '<svg'))
+        );
+
+    $pngResponse = $this->actingAs($verifikator)->get(route('home.verification.press-universal-qr.download'));
+    $pngResponse->assertOk();
+    expect($pngResponse->headers->get('content-type'))->toBe('image/png');
+
+    $this->actingAs($cabang)->get(route('home.verification.press-universal-qr.download'))
+        ->assertForbidden();
+});
